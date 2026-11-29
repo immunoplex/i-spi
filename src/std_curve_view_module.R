@@ -158,6 +158,10 @@ SC_HOOK_STYLE <- list(label = "Standard (masked: hook)", color = "#E66101",
   det <- col("hook_detected"); nm <- suppressWarnings(as.integer(col("hook_n_masked")))
   na  <- suppressWarnings(as.integer(col("hook_n_affected")))
   dr  <- suppressWarnings(as.numeric(col("hook_max_drop_sd")))
+  # No per-curve row (runs of i-spi-compute 1.4.0 kept only one fit group's
+  # rows): the handling is known, the outcome is not -- the plot's hook
+  # symbols still show what was masked.
+  if (is.na(as.logical(det))) return("Hook handling: mask")
   if (!isTRUE(as.logical(det))) return("Hook handling: mask \u2014 no hook detected")
   txt <- sprintf("Hook handling: mask \u2014 hook detected, %s standard level%s masked automatically%s",
                  .sc_fmt_int(nm), if (identical(nm, 1L)) "" else "s",

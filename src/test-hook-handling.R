@@ -42,6 +42,8 @@ test_that("Parameters caption names the hook handling and what was masked", {
   expect_match(.sc_response_caption(resp(hook_handling = "correct")), "prozone correction \\(legacy\\)")
   expect_match(.sc_hook_caption(resp(hook_handling = "none")), "Hook handling: none")
   expect_match(.sc_hook_caption(resp(hook_handling = "mask", hook_detected = FALSE)), "no hook detected")
+  # no per-curve row recorded (runs of i-spi-compute 1.4.0 kept one group's rows)
+  expect_identical(.sc_hook_caption(resp(hook_handling = "mask")), "Hook handling: mask")
   cap <- .sc_hook_caption(resp(hook_handling = "mask", hook_detected = TRUE, hook_n_affected = 2L,
                                hook_n_masked = 2L, hook_unresolved = FALSE, hook_guard = "none",
                                hook_max_drop_sd = 7.46))

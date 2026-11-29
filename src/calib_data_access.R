@@ -598,19 +598,27 @@ fetch_calib_run <- function(pool, job_id) {
 #' fit, from its run's params (i-spi-compute worker with curveR >= 0.6.0; hook
 #' keys from i-spi-compute 1.4.0). Fits from before that have no such keys:
 #' noise_model "constant", offset and blank value 0, hook columns NA.
+#'
+#' A job fits several groups (antigen x feature) into one calib_run row. From
+#' i-spi-compute 1.4.1 each group's noise model, response adjustment and hook
+#' settings are in params.groups, keyed by curve_id, and params.hook.curves
+#' holds every group's per-curve rows. Older runs have only the top-level keys,
+#' which are the job's LAST group: right for single-group jobs, and for other
+#' curves of a multi-group job they may belong to another group.
 #' @return data.frame(noise_model, response_offset, blank_value, blank_option,
 #'   hook_handling, hook_detected, hook_n_affected, hook_n_masked,
 #'   hook_unresolved, hook_guard, hook_max_drop_sd) with one row, or zero rows
 #'   when the curve has no fit. The hook_* columns other than hook_handling are
-#'   this curve's row of params.hook.curves (only present under "mask").
+#'   this curve's row of params.hook.curves (only present under "mask"; NA when
+#'   the run recorded no row for the curve).
 fetch_calib_response_settings <- function(pool, curve_id, method) {
   df <- .calib_q(pool, sprintf(
-    "SELECT COALESCE(r.params::jsonb ->> 'noise_model', 'constant') AS noise_model,
-            COALESCE((r.params::jsonb -> 'response_adjustment' ->> 'offset')::float8,
-                     (r.params::jsonb ->> 'response_offset')::float8, 0) AS response_offset,
-            COALESCE((r.params::jsonb -> 'response_adjustment' ->> 'blank_value')::float8, 0) AS blank_value,
-            r.params::jsonb -> 'response_adjustment' ->> 'blank_option' AS blank_option,
-            r.params::jsonb -> 'hook' ->> 'handling' AS hook_handling,
+    "SELECT COALESCE(gp.p ->> 'noise_model', 'constant') AS noise_model,
+            COALESCE((gp.p -> 'response_adjustment' ->> 'offset')::float8,
+                     (gp.p ->> 'response_offset')::float8, 0) AS response_offset,
+            COALESCE((gp.p -> 'response_adjustment' ->> 'blank_value')::float8, 0) AS blank_value,
+            gp.p -> 'response_adjustment' ->> 'blank_option' AS blank_option,
+            gp.p -> 'hook' ->> 'handling' AS hook_handling,
             (hc.e ->> 'hook_detected')::boolean AS hook_detected,
             (hc.e ->> 'n_affected')::int        AS hook_n_affected,
             (hc.e ->> 'n_masked')::int          AS hook_n_masked,
@@ -618,17 +626,33 @@ fetch_calib_response_settings <- function(pool, curve_id, method) {
             hc.e ->> 'guard'                    AS hook_guard,
             (hc.e ->> 'max_drop_sd')::float8    AS hook_max_drop_sd
        FROM %s f JOIN %s r ON r.job_id = f.job_id
+       %s
        LEFT JOIN LATERAL (
              SELECT e FROM jsonb_array_elements(
                       CASE WHEN jsonb_typeof(r.params::jsonb -> 'hook' -> 'curves') = 'array'
                            THEN r.params::jsonb -> 'hook' -> 'curves' ELSE '[]'::jsonb END) e
-              WHERE e ->> 'curve_id' = f.curve_id::text
+              WHERE (e ->> 'curve_id')::numeric = f.curve_id
               LIMIT 1) hc ON TRUE
       WHERE f.curve_id = $1 AND f.method = $2 AND f.is_best
-      LIMIT 1", .tbl("calib_fit"), .tbl("calib_run")),
+      LIMIT 1", .tbl("calib_fit"), .tbl("calib_run"), CALIB_GROUP_PARAMS_JOIN),
     params = list(curve_id, method))
   df
 }
+
+#' LATERAL join giving gp.p = the run params that apply to curve f.curve_id:
+#' its fit-group record in r.params.groups (i-spi-compute >= 1.4.1), else the
+#' run's top-level params. Needs calib_fit aliased f and calib_run aliased r.
+CALIB_GROUP_PARAMS_JOIN <- "
+       LEFT JOIN LATERAL (
+         SELECT COALESCE((
+           SELECT g FROM jsonb_array_elements(
+                    CASE WHEN jsonb_typeof(r.params::jsonb -> 'groups') = 'array'
+                         THEN r.params::jsonb -> 'groups' ELSE '[]'::jsonb END) g
+            WHERE EXISTS (SELECT 1 FROM jsonb_array_elements_text(
+                            CASE WHEN jsonb_typeof(g -> 'curve_ids') = 'array'
+                                 THEN g -> 'curve_ids' ELSE '[]'::jsonb END) c
+                           WHERE c::numeric = f.curve_id)
+            LIMIT 1), r.params::jsonb) AS p) gp ON TRUE"
 
 
 # 8. One-call bundle for the module
