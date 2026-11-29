@@ -5,6 +5,23 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
+## Unreleased
+
+Reads the per-group run records of i-spi-compute 1.4.1; works with earlier
+runs as before.
+
+### Fixed
+- **Run settings per curve**: a compute job fits several groups (antigen ×
+  feature) into one run record, and before i-spi-compute 1.4.1 each group's save
+  replaced the previous one's settings. So every curve of a job showed the
+  *last* group's noise model, response offset, blank value and hook summary.
+  The curve view, its Parameters caption and the fit diagnostics now read the
+  curve's own group record (`params.groups`) when the run has one.
+- **Parameters caption**: when a *mask* run recorded no hook row for the curve
+  (runs of i-spi-compute 1.4.0, which kept only the last group's rows), the
+  caption says "Hook handling: mask" instead of wrongly "no hook detected". The
+  plot's hook symbols show what was masked. Recompute to get the full caption.
+
 ## v1.4.1 — Hook (prozone) handling
 
 Needs i-spi-compute 1.4.0 (curveRcore 0.9.0, curveRfreq 0.6.2, curveRbayes 0.6.1)

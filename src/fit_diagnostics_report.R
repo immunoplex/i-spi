@@ -73,13 +73,16 @@ FD_SETTINGS <- c("is_log_response", "is_log_independent", "model_form_list", "ap
 # Noise model and response adjustment recorded in a run's params (worker with
 # curveR >= 0.6.0). `recorded` is FALSE for older runs (no noise_model key):
 # those fits used blanks in the Bayesian likelihood and floored values <= 0.
-.fd_run_meta <- function(json) {
+# With curve_ids, the fit group's own record (params.groups, i-spi-compute >=
+# 1.4.1) replaces the top-level keys, which are the job's last group.
+.fd_run_meta <- function(json, curve_ids = NULL) {
   out <- list(recorded = FALSE, noise_model = NA_character_, offset = NA_real_,
               n_nonpositive = NA_real_, blank_option = NA_character_,
               floor_applied = FALSE, sigma_add = NA_real_, sigma_add_floor = NA_real_,
               sigma_add_unfloored = NA_real_)
   if (is.null(json) || !length(json) || is.na(json[1]) || !nzchar(json[1])) return(out)
   m <- tryCatch(jsonlite::fromJSON(json[1], simplifyVector = TRUE), error = function(e) NULL)
+  if (is.list(m)) m <- .fd_group_overlay(json[1], m, curve_ids)
   if (is.list(m)) out$hook <- .fd_hook_meta(m$hook)
   if (!is.list(m) || is.null(m$noise_model)) return(out)
   ra <- m$response_adjustment
@@ -96,6 +99,30 @@ FD_SETTINGS <- c("is_log_response", "is_log_independent", "model_form_list", "ap
     out$sigma_add_unfloored <- .fd_n(.fd_or(np$sigma_add_unfloored, NA))[1]
   }
   out
+}
+
+# A job fits several groups (antigen x feature) into one calib_run row. From
+# i-spi-compute 1.4.1, params.groups holds one record per group: curve_ids plus
+# that group's noise_model, noise_params, response_offset, response_adjustment
+# and hook settings (its per-curve hook rows stay in params.hook.curves, which
+# then covers every group). Returns m with the record of the group containing
+# curve_ids in place of those top-level keys; m unchanged when there is none.
+.FD_GROUP_KEYS <- c("noise_model", "noise_params", "response_offset", "response_adjustment", "hook")
+.fd_group_overlay <- function(json, m, curve_ids) {
+  if (!length(curve_ids)) return(m)
+  gs <- tryCatch(jsonlite::fromJSON(json, simplifyVector = FALSE)$groups, error = function(e) NULL)
+  if (!is.list(gs) || !length(gs)) return(m)
+  key <- function(x) { x <- suppressWarnings(as.numeric(unlist(x))); format(x[is.finite(x)], scientific = FALSE, trim = TRUE) }
+  want <- key(curve_ids)
+  hit <- Filter(function(g) is.list(g) && any(key(g$curve_ids) %in% want), gs)
+  if (!length(hit)) return(m)
+  g <- tryCatch(jsonlite::fromJSON(jsonlite::toJSON(hit[[1]], auto_unbox = TRUE, null = "null", digits = NA),
+                                   simplifyVector = TRUE), error = function(e) NULL)
+  if (!is.list(g)) return(m)
+  curves <- if (is.list(m$hook)) m$hook$curves else NULL
+  for (k in .FD_GROUP_KEYS) m[k] <- list(g[[k]])
+  if (is.list(m$hook) && !is.null(curves)) m$hook$curves <- curves
+  m
 }
 
 # Hook (prozone) handling recorded in a run's params (i-spi-compute >= 1.4.0):
@@ -508,7 +535,7 @@ fit_diag_fetch <- function(pool, project, study, experiment) {
   # system default. Raw is allowed, but with the noise model pinned it is the likely cause.
   # Not with the additive + proportional noise model: it describes OD noise on
   # either scale, so raw is then a legitimate choice.
-  rmeta <- .fd_run_meta(info$job_params)
+  rmeta <- .fd_run_meta(info$job_params, curve_ids = cids)
   info$noise_model <- if (rmeta$recorded) rmeta$noise_model else NA_character_
   info$response_offset <- rmeta$offset
   if (identical(info$assay, "absorbance") && identical(info$scale, "raw") &&
