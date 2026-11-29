@@ -106,6 +106,12 @@
   cbind(front, rest, row.names = NULL)
 }
 
+# Curve plot: standards masked automatically by the hook rule. A falling
+# (downward) open triangle, so it reads apart from manual masks (open circles)
+# and from the filled fit points.
+SC_HOOK_STYLE <- list(label = "Standard (masked: hook)", color = "#E66101",
+                      symbol = "triangle-down-open")
+
 # Parameters tab: the stored terms plus a plain-language meaning for the noise
 # terms (curveR >= 0.6.0 stores sigma_add and cv instead of sigma_resid /
 # sigma_obs under the additive + proportional noise model).
@@ -134,8 +140,37 @@
   if (is.finite(bv) && bv != 0)  parts <- c(parts, sprintf("blank value subtracted: %s", signif(bv, 4)))
   if (is.finite(off) && off > 0) parts <- c(parts, sprintf("response offset c = %s added to every well (some responses were ≤ 0)", signif(off, 4)))
   else                            parts <- c(parts, "no response offset")
+  hk <- .sc_hook_caption(resp)
+  if (!is.null(hk)) parts <- c(parts, hk)
   paste(parts, collapse = " · ")
 }
+
+# Hook (prozone) handling of the fit, for the caption (i-spi-compute >= 1.4.0).
+# NULL for runs that predate the setting (no hook key) so their caption is
+# unchanged.
+.sc_hook_caption <- function(resp) {
+  if (is.null(resp) || !nrow(resp) || !("hook_handling" %in% names(resp))) return(NULL)
+  hh <- as.character(resp$hook_handling[1])
+  if (is.na(hh) || !nzchar(hh)) return(NULL)
+  if (identical(hh, "correct")) return("Hook handling: prozone correction (legacy)")
+  if (identical(hh, "none"))    return("Hook handling: none")
+  col <- function(nm) if (nm %in% names(resp)) resp[[nm]][1] else NA
+  det <- col("hook_detected"); nm <- suppressWarnings(as.integer(col("hook_n_masked")))
+  na  <- suppressWarnings(as.integer(col("hook_n_affected")))
+  dr  <- suppressWarnings(as.numeric(col("hook_max_drop_sd")))
+  if (!isTRUE(as.logical(det))) return("Hook handling: mask \u2014 no hook detected")
+  txt <- sprintf("Hook handling: mask \u2014 hook detected, %s standard level%s masked automatically%s",
+                 .sc_fmt_int(nm), if (identical(nm, 1L)) "" else "s",
+                 if (is.finite(dr)) sprintf(" (peak drop %.1f noise SD)", dr) else "")
+  if (isTRUE(as.logical(col("hook_unresolved"))))
+    txt <- sprintf("%s; HOOK UNRESOLVED: %s of %s hooked levels masked (%s)", txt,
+                   .sc_fmt_int(nm), .sc_fmt_int(na),
+                   switch(as.character(col("hook_guard")), cap = "masking cap",
+                          min_levels = "too few levels would remain",
+                          min_below_peak = "too few levels below the peak", "guard"))
+  txt
+}
+.sc_fmt_int <- function(x) if (length(x) && is.finite(x)) as.character(x) else "?"
 
 # Natural-unit label of a log10 fitting-scale response: undo the offset and add
 # back the blank value, so the axis reads in the assay's own units.
@@ -666,6 +701,15 @@ stdCurveViewServer <- function(id, pool, scope = NULL,
         sp$hover <- vapply(seq_len(nrow(sp)),
           function(i) mask_note(sp$masked[i], sp$mask_reason[i], base[i]), character(1))
 
+        # Automatically masked by the hook rule (exclusion_reason 'prozone' in the
+        # fit's snapshot) and not masked by hand now: own trace and symbol.
+        # They are not in the fit, but the live flags do not know about them,
+        # so a click still stages them for a manual mask (harmless; the rule's
+        # masks are undone by changing Hook handling and recomputing).
+        sp$hook <- (as.character(sp$exclusion_reason) %in% "prozone") & !sp$masked
+        if (any(sp$hook))
+          sp$hover[sp$hook] <- paste0(sp$hover[sp$hook],
+            " \u2014 MASKED AUTOMATICALLY: hook (prozone); set Hook handling to none and recompute to keep it")
         draw_std <- function(p, d, nm, col) {
           if (!nrow(d)) return(p)
           plotly::add_markers(p, x = d$log10_concentration, y = d$response_model, name = nm,
@@ -677,13 +721,21 @@ stdCurveViewServer <- function(id, pool, scope = NULL,
         }
         if (have_fda) {
           for (fl in names(FDA_COLORS)) {
-            d <- sp[sp$fda == fl, , drop = FALSE]
+            d <- sp[sp$fda == fl & !sp$hook, , drop = FALSE]
             p <- draw_std(p, d, FDA_LABEL[[fl]], FDA_COLORS[[fl]])
           }
         } else {
-          p <- draw_std(p, sp[!sp$masked, , drop = FALSE], "Standard (fit)",    "#1F78B4")
+          p <- draw_std(p, sp[!sp$masked & !sp$hook, , drop = FALSE], "Standard (fit)",    "#1F78B4")
           p <- draw_std(p, sp[ sp$masked, , drop = FALSE], "Standard (masked)", "#B2182B")
         }
+        hk <- sp[sp$hook, , drop = FALSE]
+        if (nrow(hk))
+          p <- plotly::add_markers(p, x = hk$log10_concentration, y = hk$response_model,
+                 name = SC_HOOK_STYLE$label,
+                 marker = list(color = SC_HOOK_STYLE$color, size = 10, symbol = SC_HOOK_STYLE$symbol,
+                               line = list(color = SC_HOOK_STYLE$color, width = 1.5)),
+                 customdata = paste("std", hk$well, hk$dilution, sep = "|"),
+                 hovertext = hk$hover, hoverinfo = "text")
       }
 
       # Individual blanks parked at the left gutter, own color; masked = lighter.

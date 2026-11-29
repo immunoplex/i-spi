@@ -5,6 +5,37 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
+## Unreleased — Hook (prozone) handling
+
+Needs i-spi-compute 1.4.0 (curveRcore 0.9.0, curveRfreq 0.6.2, curveRbayes 0.6.1)
+and its migration 014.
+
+### Added
+- **Hook (prozone) handling** (`hook_handling`): *mask* (default for new
+  studies) leaves the standard levels past a curve's peak out of the fit when
+  they fall clearly below it; *correct* is the legacy prozone correction; *none*
+  fits every standard. Detection threshold `hook_mask_sd` (noise SDs, default 1)
+  and masking cap `hook_mask_max_levels` (default 0 = no cap). Studies that
+  already had fits keep their earlier behaviour (migration 014). Set it in
+  Change Study Settings or choose it in Compute fits for one job. Help note
+  `settings.hook_handling` (the info symbol beside all three settings); glossary
+  entries *Hook effect*, *Automatic masking (hook)* and *Hook unresolved*.
+- **Curve plot**: standards masked by the hook rule are drawn as orange open
+  downward triangles with their own legend entry, *Standard (masked: hook)*,
+  apart from manual masks.
+- **Explore fits, Parameters tab**: the caption names the hook handling and,
+  under *mask*, whether a hook was detected, how many levels were masked, the
+  peak drop in noise SDs, and "hook unresolved" with its reason.
+- **Fit diagnostics**: `hook-masked` (with a per-plate table), `hook-unresolved`
+  and `hook-corrector-used`; the hook settings are listed with the fit settings.
+
+### Changed
+- **Prozone correction help** now says what the correction does and points to
+  Hook handling; the setting is labelled legacy.
+- **Numeric settings** in Change Study Settings take their allowed range from
+  the setting's catalog row (e.g. 0.5-5 for the hook threshold) and accept
+  decimals unless the setting is an integer.
+
 ## v1.4.0 — Noise model setting; response offset; fit diagnostics for absorbance
 
 Needs i-spi-compute 1.3.0 (curveRcore 0.8.0, curveRfreq and curveRbayes 0.6.0) and its migration 013.

@@ -594,19 +594,36 @@ fetch_calib_run <- function(pool, job_id) {
     params = list(job_id))
 }
 
-#' Noise model and response adjustment of a curve's current best fit, from its
-#' run's params (i-spi-compute worker with curveR >= 0.6.0). Fits from before
-#' that have no such keys: noise_model "constant", offset and blank value 0.
-#' @return data.frame(noise_model, response_offset, blank_value, blank_option)
-#'   with one row, or zero rows when the curve has no fit.
+#' Noise model, response adjustment and hook handling of a curve's current best
+#' fit, from its run's params (i-spi-compute worker with curveR >= 0.6.0; hook
+#' keys from i-spi-compute 1.4.0). Fits from before that have no such keys:
+#' noise_model "constant", offset and blank value 0, hook columns NA.
+#' @return data.frame(noise_model, response_offset, blank_value, blank_option,
+#'   hook_handling, hook_detected, hook_n_affected, hook_n_masked,
+#'   hook_unresolved, hook_guard, hook_max_drop_sd) with one row, or zero rows
+#'   when the curve has no fit. The hook_* columns other than hook_handling are
+#'   this curve's row of params.hook.curves (only present under "mask").
 fetch_calib_response_settings <- function(pool, curve_id, method) {
   df <- .calib_q(pool, sprintf(
     "SELECT COALESCE(r.params::jsonb ->> 'noise_model', 'constant') AS noise_model,
             COALESCE((r.params::jsonb -> 'response_adjustment' ->> 'offset')::float8,
                      (r.params::jsonb ->> 'response_offset')::float8, 0) AS response_offset,
             COALESCE((r.params::jsonb -> 'response_adjustment' ->> 'blank_value')::float8, 0) AS blank_value,
-            r.params::jsonb -> 'response_adjustment' ->> 'blank_option' AS blank_option
+            r.params::jsonb -> 'response_adjustment' ->> 'blank_option' AS blank_option,
+            r.params::jsonb -> 'hook' ->> 'handling' AS hook_handling,
+            (hc.e ->> 'hook_detected')::boolean AS hook_detected,
+            (hc.e ->> 'n_affected')::int        AS hook_n_affected,
+            (hc.e ->> 'n_masked')::int          AS hook_n_masked,
+            (hc.e ->> 'unresolved')::boolean    AS hook_unresolved,
+            hc.e ->> 'guard'                    AS hook_guard,
+            (hc.e ->> 'max_drop_sd')::float8    AS hook_max_drop_sd
        FROM %s f JOIN %s r ON r.job_id = f.job_id
+       LEFT JOIN LATERAL (
+             SELECT e FROM jsonb_array_elements(
+                      CASE WHEN jsonb_typeof(r.params::jsonb -> 'hook' -> 'curves') = 'array'
+                           THEN r.params::jsonb -> 'hook' -> 'curves' ELSE '[]'::jsonb END) e
+              WHERE e ->> 'curve_id' = f.curve_id::text
+              LIMIT 1) hc ON TRUE
       WHERE f.curve_id = $1 AND f.method = $2 AND f.is_best
       LIMIT 1", .tbl("calib_fit"), .tbl("calib_run")),
     params = list(curve_id, method))
@@ -775,6 +792,32 @@ fetch_calib_standards_summary_scoped <- function(pool, project, study, experimen
        FROM %s cs JOIN %s cl ON cl.curve_id = cs.curve_id
       WHERE cl.project_id = $1 AND cl.study_accession = $2 AND cl.experiment_accession = $3
       GROUP BY cs.curve_id, cs.method",
+    .tbl("calib_standards"), .tbl("curve_lookup")),
+    params = list(project, study, experiment))
+}
+
+# Per (curve, method): where the peak of the included standards sits and how far
+# the most concentrated level falls below it (log10 of the level means of the
+# raw response, positive values only). Used by the fit diagnostics to spot a
+# hook in fits that did not run the worker's own detection (hook_handling
+# correct / none, or runs from before i-spi-compute 1.4.0).
+fetch_calib_standards_hook_scoped <- function(pool, project, study, experiment) {
+  .calib_q(pool, sprintf(
+    "WITH lv AS (
+       SELECT cs.curve_id, cs.method, cs.dilution, avg(cs.assay_response_raw::float8) AS m
+         FROM %s cs JOIN %s cl ON cl.curve_id = cs.curve_id
+        WHERE cl.project_id = $1 AND cl.study_accession = $2 AND cl.experiment_accession = $3
+          AND cs.included AND cs.assay_response_raw > 0 AND cs.dilution IS NOT NULL
+        GROUP BY cs.curve_id, cs.method, cs.dilution),
+     ranked AS (
+       SELECT curve_id, method, m,
+              row_number() OVER (PARTITION BY curve_id, method ORDER BY dilution) AS lvl,
+              max(m) OVER (PARTITION BY curve_id, method) AS peak
+         FROM lv)
+     SELECT curve_id, method, count(*) AS n_levels,
+            min(lvl) FILTER (WHERE m = peak) AS peak_rank,
+            log(max(peak)) - log(max(m) FILTER (WHERE lvl = 1)) AS drop_log10
+       FROM ranked GROUP BY curve_id, method",
     .tbl("calib_standards"), .tbl("curve_lookup")),
     params = list(project, study, experiment))
 }

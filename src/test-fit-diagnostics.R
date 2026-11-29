@@ -380,3 +380,75 @@ test_that("a sigma_add floor taken from the blanks is reported", {
   expect_match(ev, "sigma_add_floor=0.004")
   expect_false("noise-floor-applied" %in% codes(fit_diag_build(elisa_frames(c(NEWRUN, NEWRUN)))))
 })
+
+# ---- hook (prozone) handling (i-spi-compute 1.4.0; upper-asymptote study 2026-11) ----
+hook_run <- function(handling, curves = NULL, cap = 0) {
+  h <- list(handling = handling, source = "hook_handling", hook_mask_sd = 1,
+            hook_mask_max_levels = cap)
+  if (identical(handling, "mask")) {
+    h$rule_version <- "1"; h$n_params <- 5L
+    h$noise <- list(noise_model = "add_prop", sigma_add = 0.01, cv = 0.03)
+    h$curves <- curves
+  }
+  as.character(jsonlite::toJSON(list(noise_model = "constant", hook = h), auto_unbox = TRUE))
+}
+hook_curves <- function() data.frame(
+  curve_id = as.character(1:10), hook_detected = 1:10 %in% c(2, 3, 4), peak_rank = ifelse(1:10 %in% c(2, 3, 4), 3L, 1L),
+  max_drop_sd = ifelse(1:10 %in% c(2, 3, 4), 6.2, 0), sd_source = "model",
+  n_affected = ifelse(1:10 %in% c(2, 3, 4), 2L, 0L) + (1:10 == 3), n_masked = ifelse(1:10 %in% c(2, 3, 4), 2L, 0L),
+  guard = ifelse(1:10 == 3, "cap", "none"), unresolved = 1:10 == 3, stringsAsFactors = FALSE)
+
+test_that("hook masking is reported; a capped curve and a hooked curve at bound are unresolved", {
+  d <- mk_data()
+  d$run <- data.frame(job_id = c("J3", "J1"), params = c(hook_run("mask", hook_curves(), cap = 2), hook_run("mask", NULL)))
+  d$gate <- rbind(d$gate, data.frame(curve_id = 4L, method = "bayesian", model_name = "logistic4",
+    gate = "at_bound", passed = FALSE, detail = "d at upper bound", stringsAsFactors = FALSE))
+  rep <- fit_diag_build(d)
+  f <- rep$findings[rep$findings$unit == Filter(function(i) i$n_plates == 10L, rep$units)[[1]]$unit, ]
+  m <- f[f$finding == "hook-masked", ]
+  expect_equal(nrow(m), 1L)
+  expect_match(m$message, "^3 of 10 curves have a hook")
+  expect_match(m$message, "6 standard level")
+  expect_match(m$evidence, "hook_mask_max_levels=2"); expect_match(m$evidence, "noise=model")
+  u <- f[f$finding == "hook-unresolved", ]
+  expect_equal(nrow(u), 1L); expect_identical(u$severity, "warn")
+  expect_match(u$message, "^2 hooked curve")
+  expect_match(u$evidence, "P3: masking cap"); expect_match(u$evidence, "P4: d at bound after masking")
+  unit <- Filter(function(i) i$n_plates == 10L, rep$units)[[1]]
+  expect_identical(unit$hook_handling, "mask")
+  expect_equal(nrow(unit$tables$hook), 10L)
+  expect_true(any(grepl("hook-unresolved|hooked wells", unit$strategy$action)))
+  expect_match(fit_diag_report_text(rep), "Hook (prozone) masking per plate", fixed = TRUE)
+  expect_false("hook-corrector-used" %in% f$finding)
+  # no hook on any curve: nothing reported
+  d2 <- mk_data(); hc <- hook_curves(); hc$hook_detected <- FALSE; hc$unresolved <- FALSE; hc$n_masked <- 0L
+  d2$run <- data.frame(job_id = c("J3", "J1"), params = c(hook_run("mask", hc), hook_run("mask", NULL)))
+  expect_false(any(c("hook-masked", "hook-unresolved") %in% fit_diag_build(d2)$findings$finding))
+})
+
+hook_std <- function() data.frame(curve_id = 1:15, method = "bayesian", n_levels = 10L,
+  peak_rank = ifelse(1:15 %in% c(5, 6), 3L, 1L), drop_log10 = ifelse(1:15 %in% c(5, 6), 0.2, ifelse(1:15 == 8, 0.02, 0)))
+
+test_that("the legacy prozone correction on hooked standards is called out", {
+  d <- mk_data(); d$std_hook <- hook_std()
+  d$run <- data.frame(job_id = c("J3", "J1"), params = c(hook_run("correct"), hook_run("correct")))
+  f <- codes(fit_diag_build(d))
+  expect_true("hook-corrector-used" %in% f)
+  rep <- fit_diag_build(d)
+  x <- rep$findings[rep$findings$finding == "hook-corrector-used", ]
+  expect_equal(nrow(x), 1L)                                # J1 (plates 11-15) has no hook
+  expect_match(x$message, "^2 of 10 curves")
+  expect_match(x$evidence, "P5, P6")                       # P8's 0.02 drop is within the noise
+  # a run from before the setting with apply_prozone in effect (default true)
+  d$run <- data.frame(job_id = c("J3", "J1"), params = c(LEGACY, LEGACY))
+  x2 <- fit_diag_build(d)$findings
+  expect_match(x2$evidence[x2$finding == "hook-corrector-used"], "run predates the setting")
+  # ... but not when apply_prozone is off
+  d$settings <- data.frame(feature = "Abs", antigen = "Ag", param = c("is_log_response", "apply_prozone"),
+                           value = c("true", "false"))
+  expect_false("hook-corrector-used" %in% fit_diag_build(d)$findings$finding)
+  # mask / none: not this rule
+  d$settings <- NULL
+  d$run <- data.frame(job_id = c("J3", "J1"), params = c(hook_run("none"), hook_run("none")))
+  expect_false("hook-corrector-used" %in% fit_diag_build(d)$findings$finding)
+})
