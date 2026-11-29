@@ -1,24 +1,28 @@
 ---
 id: settings.apply_prozone
-title: Prozone (high-dose hook) correction
+title: Prozone (high-dose hook) correction (legacy)
 audience: user
 category: compute-decision
 params: [apply_prozone]
+see_also: [settings.hook_handling, glossary.hook_effect]
 references:
   - text: "curveRcore getting-started vignette, §\"Preprocessing with preprocess_standards()\" -- correct_prozone()"
     url: "https://immunoplex.github.io/curveRcore/articles/getting-started.html"
 ---
 
-At very high analyte concentrations some assays produce a *lower* signal rather
-than a higher one — the response curve bends back down, or "hooks." This
-**prozone** (high-dose hook) effect can make a genuinely high sample look
-moderate, and it distorts the top of a standard curve if those hooked points are
-fed to the fit as if they were monotonic.
+This switch has been replaced by [[settings.hook_handling|Hook (prozone)
+handling]]. It is still read for studies that set it: **on** means the prozone
+*correction*, **off** means no hook handling. When both are set, a value you
+set here for a more specific scope (experiment, feature or antigen) wins over
+Hook handling.
 
-Enabling the correction detects the hook at the high-concentration end and
-prevents those points from pulling the fitted curve down, so the calibration
-stays monotonic through its upper range. Leave it **on** when your standards can
-reach concentrations high enough to hook; it is unnecessary — and best left off —
-for assays or dilution ranges that never approach the hook region. If you are
-unsure, inspect the top of the standard curve: a downturn at the highest
-standards is the signature of prozone.
+At very high analyte concentrations some assays produce a *lower* signal
+rather than a higher one: the curve bends back down, or "hooks"
+([[glossary.hook_effect|hook effect]]).
+
+What the correction actually does: it takes the highest included response as
+the peak and replaces every standard response past it with a made-up value that
+keeps rising slowly. The curve then never levels off, its upper asymptote tends
+to run to its bound, and samples that are really above the top of the curve can
+receive a concentration. Masking the hooked levels instead (Hook handling =
+*mask*) gave better curves at every hook depth in our assessment.

@@ -39,7 +39,9 @@ FD_THRESH <- list(
   hyper_cv_warn = 0.5,                   # sigma_d / |mu_d|
   nu_warn = 3, nu_info = 6,              # Student-t df (bounded below at 2): ~2 = likelihood absorbing misfit
   hess_cond_warn = 1e8,                  # frequentist vcov condition number
-  blank_sd_frac = 0.25                   # blank SD / lowest raw standard: low end near background
+  blank_sd_frac = 0.25,                  # blank SD / lowest raw standard: low end near background
+  hook_drop_log10 = 0.05                 # top standard level this far below the peak (log10, ~11%):
+                                         # a hook, for runs without the worker's own detection
 )
 
 .fd_n  <- function(x) suppressWarnings(as.numeric(x))
@@ -57,7 +59,7 @@ FD_THRESH <- list(
 FD_SETTINGS <- c("is_log_response", "is_log_independent", "model_form_list", "apply_prozone",
                  "blank_option", "adapt_delta", "bayes_chains", "bayes_warmup", "bayes_sampling",
                  "bayes_single_plate", "pcov_threshold", "include_measurement_error",
-                 "noise_model")
+                 "noise_model", "hook_handling", "hook_mask_sd", "hook_mask_max_levels")
 
 # Assay type of the experiment, from the header's own record of what the response
 # value MEANS ('absorbance' = ELISA, 'mfi' = bead arrays). Same rule as
@@ -78,6 +80,7 @@ FD_SETTINGS <- c("is_log_response", "is_log_independent", "model_form_list", "ap
               sigma_add_unfloored = NA_real_)
   if (is.null(json) || !length(json) || is.na(json[1]) || !nzchar(json[1])) return(out)
   m <- tryCatch(jsonlite::fromJSON(json[1], simplifyVector = TRUE), error = function(e) NULL)
+  if (is.list(m)) out$hook <- .fd_hook_meta(m$hook)
   if (!is.list(m) || is.null(m$noise_model)) return(out)
   ra <- m$response_adjustment
   out$recorded      <- TRUE
@@ -93,6 +96,23 @@ FD_SETTINGS <- c("is_log_response", "is_log_independent", "model_form_list", "ap
     out$sigma_add_unfloored <- .fd_n(.fd_or(np$sigma_add_unfloored, NA))[1]
   }
   out
+}
+
+# Hook (prozone) handling recorded in a run's params (i-spi-compute >= 1.4.0):
+# list(handling, source, hook_mask_sd, hook_mask_max_levels, rule_version,
+# noise_source, curves) or NULL for older runs. `curves` is one row per curve
+# (curve_id as character) and is present only under "mask".
+.fd_hook_meta <- function(h) {
+  if (!is.list(h) || is.null(h$handling)) return(NULL)
+  cv <- h$curves
+  if (is.data.frame(cv) && nrow(cv) && "curve_id" %in% names(cv)) cv$curve_id <- as.character(cv$curve_id)
+  else cv <- NULL
+  list(handling = as.character(h$handling)[1], source = as.character(.fd_or(h$source, NA))[1],
+       hook_mask_sd = .fd_n(.fd_or(h$hook_mask_sd, NA))[1],
+       hook_mask_max_levels = .fd_n(.fd_or(h$hook_mask_max_levels, NA))[1],
+       rule_version = as.character(.fd_or(h$rule_version, NA))[1],
+       noise_source = if (is.list(h$noise)) "model" else "replicate SD",
+       curves = cv)
 }
 
 # Which cascade tier supplies each setting for one (feature, antigen), who set it and
@@ -207,6 +227,7 @@ fit_diag_fetch <- function(pool, project, study, experiment) {
     lookup = lookup, settings = settings, overrides = overrides, study_settings = study_settings,
     header = try1(function() fetch_raw_header(pool, project, study, experiment)),
     std    = try1(function() fetch_calib_standards_summary_scoped(pool, project, study, experiment)),
+    std_hook = try1(function() fetch_calib_standards_hook_scoped(pool, project, study, experiment)),
     blanks = try1(function() fetch_calib_blanks_summary_scoped(pool, project, study, experiment)),
     groups = groups,
     fit    = try1(function() fetch_calib_fit_scoped(pool, project, study, experiment)),
@@ -559,6 +580,66 @@ fit_diag_fetch <- function(pool, project, study, experiment) {
     }
   }
 
+  # -- hook (prozone) handling (i-spi-compute >= 1.4.0; upper-asymptote study 2026-11) --
+  # mask: report what the rule masked, and curves where a hook remains (a guard or
+  # the cap stopped the rule, or d is still at its bound on a hooked curve).
+  # correct: the legacy reflection is in use although the standards show a hook.
+  hk <- rmeta$hook
+  info$hook_handling <- if (!is.null(hk)) hk$handling else NA_character_
+  if (!is.null(hk) && identical(hk$handling, "mask") && .fd_has(hk$curves, "curve_id")) {
+    hc <- hk$curves[hk$curves$curve_id %in% cids, , drop = FALSE]
+    hooked <- hc[hc$hook_detected %in% TRUE, , drop = FALSE]
+    pl <- function(ids) plates[match(ids, cids)]
+    if (nrow(hc)) tabs$hook <- data.frame(plate = pl(hc$curve_id), hook_detected = hc$hook_detected,
+      peak_rank = hc$peak_rank, max_drop_sd = hc$max_drop_sd, levels_hooked = hc$n_affected,
+      levels_masked = hc$n_masked, guard = hc$guard, unresolved = hc$unresolved,
+      stringsAsFactors = FALSE)
+    if (nrow(hooked))
+      add("hook-masked", "info",
+          sprintf("%d of %d curves have a hook (prozone): %d standard level(s) past the peak were masked automatically (exclusion reason 'prozone').",
+                  nrow(hooked), nrow(hc), as.integer(sum(.fd_n(hooked$n_masked), na.rm = TRUE))),
+          sprintf("hook_mask_sd=%s; hook_mask_max_levels=%s; noise=%s; rule v%s; plates: %s",
+                  .fd_fmt(hk$hook_mask_sd), .fd_fmt(hk$hook_mask_max_levels), hk$noise_source,
+                  .fd_or(hk$rule_version, "?"), paste(pl(hooked$curve_id), collapse = ", ")),
+          "Nothing required. To keep those points in the fit, set Hook handling = none for this scope and recompute.")
+    gt <- d$gate
+    atb <- if (.fd_has(gt, c("curve_id", "gate", "passed")) && nrow(hooked))
+      unique(as.character(gt$curve_id[as.character(gt$curve_id) %in% hooked$curve_id &
+                                      gt$gate == "at_bound" & !(gt$passed %in% TRUE) &
+                                      (!("method" %in% names(gt)) | gt$method == method) &
+                                      (!("model_name" %in% names(gt)) | gt$model_name == model)]))
+    else character(0)
+    unres <- unique(c(hooked$curve_id[hooked$unresolved %in% TRUE], atb))
+    if (length(unres)) {
+      gd <- hooked$guard[match(unres, hooked$curve_id)]
+      why <- ifelse(unres %in% atb & !(gd %in% c("cap", "min_levels", "min_below_peak")), "d at bound after masking",
+               ifelse(gd == "cap", "masking cap", ifelse(gd == "min_levels", "too few levels would remain",
+                 ifelse(gd == "min_below_peak", "too few levels below the peak", "guard"))))
+      add("hook-unresolved", "warn",
+          sprintf("%d hooked curve(s) still carry the hook after automatic masking: the rule was stopped, or the upper asymptote is still at its bound, so the top of the curve, the ULOQ and high samples may be too low.",
+                  length(unres)),
+          paste(sprintf("%s: %s", pl(unres), why), collapse = "; "),
+          "Review the top standards of these plates by hand (mask the hooked wells, or check the dilution series). If the cap stopped the rule, raise or remove hook_mask_max_levels and recompute.")
+    }
+  }
+  legacy_correct <- is.null(hk) && !is.null(info$job_params) &&
+    identical(tolower(.fd_or(if ("apply_prozone" %in% names(info$settings)) info$settings[["apply_prozone"]] else NULL, "true")), "true")
+  if ((!is.null(hk) && identical(hk$handling, "correct")) || legacy_correct) {
+    sh <- d$std_hook
+    sh <- if (.fd_has(sh, c("curve_id", "method", "drop_log10")))
+      sh[as.character(sh$curve_id) %in% cids & sh$method == method, , drop = FALSE] else NULL
+    hooked_c <- if (.fd_has(sh)) sh[.fd_n(sh$peak_rank) > 1 & .fd_n(sh$drop_log10) > TH$hook_drop_log10, , drop = FALSE] else NULL
+    if (.fd_has(hooked_c))
+      add("hook-corrector-used", "info",
+          sprintf("%d of %d curves peak below their top standard (hook), and this fit used the legacy prozone correction, which replaces the points past the peak with made-up rising values. Masking the hooked levels gave better curves at every hook depth.",
+                  nrow(hooked_c), nrow(sh)),
+          sprintf("hook_handling=%s; top level more than %.0f%% below the peak on plates %s",
+                  if (legacy_correct) "correct (run predates the setting; apply_prozone=true)" else "correct",
+                  100 * (1 - 10^-TH$hook_drop_log10),
+                  paste(plates[match(as.character(hooked_c$curve_id), cids)], collapse = ", ")),
+          "Set Hook handling = mask (Change Study Settings, or Compute fits for one job) and recompute.")
+  }
+
   # -- LOO ----------------------------------------------------------------------------
   lo <- d$loo
   lo <- if (.fd_has(lo, c("curve_id", "pareto_k_bad"))) lo[as.character(lo$curve_id) %in% cids & lo$model_name == model, , drop = FALSE] else NULL
@@ -627,6 +708,9 @@ fit_diag_fetch <- function(pool, project, study, experiment) {
     act(1, sprintf("Review plate(s) %s: unmask/inspect their standards, or exclude them and refit.", paste(bad, collapse = ", ")),
         "These plates are discordant with the rest or fail the gates; in a pooled fit they affect all plates.")
   }
+  if (has("^hook-unresolved"))
+    act(1, "Review the top standards of the plates listed under hook-unresolved: mask the hooked wells by hand, or raise hook_mask_max_levels if the cap stopped the rule, then recompute.",
+        "A hook left in the fit pulls the top of the curve down, which lowers the ULOQ and makes high samples read low.")
   if (pooled && info$n_plates >= 2L && het)
     act(2, "Fit similar plates together (same run/day/lot) in separate batches, or use independent per-plate Bayesian fits (bayes_single_plate).",
         "The hierarchy assumes plates are exchangeable; the per-plate parameters show they are not. Per-plate fits cannot be dragged by another plate.")
@@ -779,6 +863,7 @@ fit_diag_report_text <- function(rep) {
     if (!is.null(i$tables$population)) L <- c(L, "Population / noise parameters (selected model):", .fd_md_table(i$tables$population), "")
     if (!is.null(i$tables$plate_params)) L <- c(L, "Per-plate curve parameters (z_* = robust z across plates):", .fd_md_table(i$tables$plate_params), "")
     if (!is.null(i$tables$gate_failures)) L <- c(L, "Gate failures:", .fd_md_table(i$tables$gate_failures), "")
+    if (!is.null(i$tables$hook)) L <- c(L, "Hook (prozone) masking per plate (hook handling = mask):", .fd_md_table(i$tables$hook), "")
   }
   paste(L, collapse = "\n")
 }

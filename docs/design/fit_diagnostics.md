@@ -95,6 +95,9 @@ Severity: `error` > `warn` > `info`. Thresholds live in `FD_THRESH` at the top o
 | `blank-spread` | info | median blank SD > 25% of the lowest raw standard | expect a higher LLOQ |
 | `bayes-blank-likelihood` | warn | Bayesian fit from before curveR 0.6.0, blanks present, sampler problems | recompute (blanks no longer in the likelihood) |
 | `bayes-fails-freq-passes` | warn | same curves: Bayesian errors/fallback, frequentist clean | look at the Bayesian model, not the data |
+| `hook-masked` | info | run with `hook_handling = mask` (i-spi-compute >= 1.4.0) masked hooked standard levels (`exclusion_reason = 'prozone'`); per-plate table in the report | none; Hook handling = none to keep the points |
+| `hook-unresolved` | warn | a hooked curve still carries the hook: the cap or a guard stopped the rule, or `d` is `at_bound` after masking | review the plates' top standards; raise/remove the cap |
+| `hook-corrector-used` | info | legacy prozone correction (`hook_handling = correct`, or a run before the setting with `apply_prozone` on) and the top included standard level is more than `hook_drop_log10` (0.05, ~11%) below the peak | Hook handling = mask, recompute |
 
 The strategy (`.fd_strategy`) orders actions: scale/override/stale first, then
 systematic gate failures, plate review, batching or `bayes_single_plate` for
@@ -124,8 +127,9 @@ Where the next rules will come from:
   excluded standard wells with their `mask_reason`/`exclusion_reason`
   (case 1 had 22 of 90 wells masked, 19 as "test"). Not built yet.
 - **Standards with no upper plateau** (`at_bound` on `d`, `dynamic_range` zero):
-  seen on PTgen_FC3A_1-38 (27 of 38 plates); the report counts gate failures by
-  type but does not yet explain the standards cause.
+  seen on PTgen_FC3A_1-38 (27 of 38 plates). Where the cause is a hook, the
+  `hook-*` rules now say so; deep hooks that masking cannot resolve are the case
+  for a hook-aware curve model (planned).
 - **Expose `bayes_single_plate`** (exists in the worker, not in app settings) and
   tie it to the pooled-group strategy.
 - **Cross-experiment patterns**: compare the same antigen/feature across
@@ -142,6 +146,8 @@ Where the next rules will come from:
 | 2026-11-11 | ELISA FHA_FcR2A_1-10 (project 92) | `nu` ≈ 2.1–2.2 at floor, E-BFMI ≈ 0.29, spread 0.515 in raw units; all raw-scale Bayesian ELISA fits looked alike | experiment-level `is_log_response=false` on absorbance data | set true, recompute | `noise-heavy-tails`, `scale-vs-assay`, `setting-overridden`, `settings-stale` |
 | 2026-11-11 | PTgen_FC3A_1-38 (frequentist) | 27 of 38 plates fail gates (`at_bound` d, `dynamic_range` 0) | standards lack an upper plateau | standards review (open) | systematic gate summary |
 | 2026-11-28 | ELISA project 118 (clone of 92), log and linear absorbance | Bayesian fits on log OD fail (chains disagree) while frequentist fits pass; linear fits lose the low responses; blanks and some wells <= 0 | blanks in the Bayesian likelihood; values <= 0 floored at 1e-6 on log; constant noise misweights OD on either scale | curveR 0.6.0: blanks out of the Bayesian likelihood, one offset c per fit group, opt-in `noise_model = add_prop`; refit (pending) | `bayes-blank-likelihood`, `nonpositive-floored`, `noise-model-absorbance`, `response-offset`, `blank-spread`, `bayes-fails-freq-passes` |
+
+| 2026-11-29 | MADI_P3_GAPS (2,760 curves) and ELISA project 118 | top standards fall below the peak on 6-84% of curves per experiment; the prozone correction pushes `d` to its bound | hook (prozone) effect; the legacy correction replaces post-peak points with rising made-up values | i-spi-compute 1.4.0 / curveRcore 0.9.0: `hook_handling = mask` (default for new studies); study in `dev/RESULTS_upper_asymptote_freq_2026-11-28.md` | `hook-masked`, `hook-unresolved`, `hook-corrector-used` |
 
 Open cases: FHA_FcR2A_11-38 and FHA_FcR3A_1-38 (stored fits raw, now inherit
 true: recompute); PTgen_Fc2A_1-38 (experiment-level false override remains).

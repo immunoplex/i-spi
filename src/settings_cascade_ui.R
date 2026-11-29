@@ -325,9 +325,28 @@ settingsCascadeServer <- function(id, pool, scope) {
                               lapply(choices, function(c) shiny::tags$option(value = c,
                                                                              selected = if (identical(c, val)) "selected" else NULL, c))))
 
-  # ---- text / number fallback
-  shiny::tags$input(type = if (grepl("numeric", ctl)) "number" else "text",
-                    value = val, onchange = onchg)
+  # ---- text / number fallback. For a numeric control, param_choices_list is
+  # "min,max" (either end NA/Inf/empty = open, e.g. 'NA,Inf'); integer settings
+  # step by 1, numeric ones take any decimal (e.g. hook_mask_sd = 1.5).
+  if (grepl("numeric", ctl)) {
+    rng <- numeric_control_range(r$param_choices_list)
+    step <- if (identical(as.character(r$param_data_type), "integer")) "1" else "any"
+    return(shiny::tags$input(type = "number", value = val, onchange = onchg, step = step,
+                             min = if (is.finite(rng[1])) format(rng[1]) else NULL,
+                             max = if (is.finite(rng[2])) format(rng[2]) else NULL))
+  }
+  shiny::tags$input(type = "text", value = val, onchange = onchg)
+}
+
+# "min,max" from a numeric control's param_choices_list; non-numeric or
+# infinite ends (NA, Inf, empty) give NA = unbounded on that side.
+numeric_control_range <- function(choices) {
+  out <- c(NA_real_, NA_real_)
+  if (length(choices) != 1L || is.na(choices) || !nzchar(choices)) return(out)
+  v <- suppressWarnings(as.numeric(trimws(strsplit(choices, ",")[[1]])))
+  if (length(v) != 2L) return(out)
+  v[!is.finite(v)] <- NA_real_
+  v
 }
 
 `%||%` <- function(a, b) if (is.null(a) || length(a) == 0 || is.na(a)) b else a

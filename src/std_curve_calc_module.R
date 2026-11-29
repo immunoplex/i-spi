@@ -55,6 +55,21 @@ noise_model_param <- function(choice) {
   if (choice %in% c("constant", "add_prop")) choice else NULL
 }
 
+# Compute-fits "Hook handling" choices (i-spi-compute >= 1.4.0). "settings" =
+# use the settings cascade (hook_handling; mask for new studies, the earlier
+# behaviour for studies that already had fits); the others override it for
+# one job.
+HOOK_HANDLING_CHOICES <- c("Use settings (per antigen)"     = "settings",
+                           "Mask hooked standards"          = "mask",
+                           "Prozone correction (legacy)"    = "correct",
+                           "None"                           = "none")
+# Job parameter for a Compute-fits choice: NULL (send nothing) for "settings"
+# or anything unrecognised, else the worker's value.
+hook_handling_param <- function(choice) {
+  choice <- if (is.null(choice) || !length(choice)) "" else as.character(choice[1])
+  if (choice %in% c("mask", "correct", "none")) choice else NULL
+}
+
 stdCurveCalcUI <- function(id) {
   ns <- shiny::NS(id)
   shiny::fluidRow(
@@ -80,6 +95,15 @@ stdCurveCalcUI <- function(id) {
           help_icon("settings.noise_model", ns),
           shiny::tags$span(style = "font-size:11px;color:#787878;",
             " additive + proportional is recommended for absorbance (ELISA OD).")),
+        # Hook (prozone) handling (both engines). "settings" sends nothing, so
+        # the settings cascade decides per antigen; an explicit choice overrides
+        # it for this job only.
+        shiny::tags$div(
+          shiny::selectInput(ns("hook_handling"), "Hook handling",
+            choices = HOOK_HANDLING_CHOICES, selected = "settings"),
+          help_icon("settings.hook_handling", ns),
+          shiny::tags$span(style = "font-size:11px;color:#787878;",
+            " mask leaves standards past the curve's peak out of the fit.")),
         shiny::conditionalPanel(
           condition = sprintf("input['%s'] == 'bayesian'", ns("fit_engine")),
           shiny::tags$div(
@@ -463,6 +487,8 @@ stdCurveCalcServer <- function(id, pool, api = function() compute_api_client(), 
       }
       nm <- noise_model_param(input$noise_model)
       if (!is.null(nm)) params$noise_model <- nm
+      hh <- hook_handling_param(input$hook_handling)
+      if (!is.null(hh)) params$hook_handling <- hh
       thr <- tryCatch({
         s <- fit_settings()
         if (!is.null(s) && nrow(s) && !is.na(s$pcov_threshold)) s$pcov_threshold else NULL
