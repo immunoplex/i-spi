@@ -9,6 +9,7 @@ suppressMessages(library(plotly))
 if (!exists(".sc_hook_caption")) .hk_src("std_curve_view_module.R")
 if (!exists("hook_handling_param")) .hk_src("std_curve_calc_module.R")
 if (!exists("numeric_control_range")) .hk_src("settings_cascade_ui.R")
+if (!exists("settings_editor_view")) .hk_src("settings_cascade_access.R")
 
 test_that("Compute fits sends hook_handling only for an explicit choice", {
   expect_null(hook_handling_param("settings"))          # cascade decides
@@ -86,4 +87,25 @@ test_that("numeric settings controls take their range from param_choices_list", 
     param_name = "upper_bc_threshold", effective_text = "50", param_control_type = "numericInput",
     param_choices_list = "NA,Inf", param_data_type = "numeric")))
   expect_false(grepl("min=|max=", html3))
+})
+
+test_that("the retired apply_prozone switch is not shown and not written again", {
+  meta <- data.frame(param_name = c("apply_prozone", "hook_handling", "hook_mask_sd"),
+                     param_group = "calibration", param_label = c("Apply prozone correction", "Hook (prozone) handling", "Hook detection threshold"),
+                     param_control_type = c("switchInput", "radioButtons", "numericInput"),
+                     param_choices_list = NA_character_, param_data_type = c("boolean", "character", "numeric"),
+                     param_description = NA_character_, effective_text = c("true", "mask", "1"),
+                     tier_rank = 1L, is_overridden_here = FALSE, stringsAsFactors = FALSE)
+  env <- environment(settings_editor_view)                 # sourced scripts, not a package
+  real_q <- get(".settings_q", envir = env)
+  assign(".settings_q", function(pool, sql, params = list()) meta, envir = env)
+  on.exit(assign(".settings_q", real_q, envir = env), add = TRUE)
+  ev <- settings_editor_view(NULL, 1L, "S")
+  expect_identical(ev$param_name, c("hook_handling", "hook_mask_sd"))
+  expect_error(set_setting(NULL, 1L, "S", "apply_prozone", TRUE, "u"), "retired; set 'hook_handling'")
+  expect_error(set_setting(NULL, 1L, "S", "applyProzone", TRUE, "u"), "retired")   # legacy UI name
+  # clearing an existing override is still allowed (unset_setting passes allow_retired)
+  expect_identical(.canonical_param("apply_prozone", allow_retired = TRUE), "apply_prozone")
+  expect_true(any(grepl("allow_retired = TRUE", deparse(body(unset_setting)), fixed = TRUE)))
+  expect_identical(.canonical_param("hook_handling"), "hook_handling")
 })

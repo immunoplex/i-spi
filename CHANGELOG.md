@@ -10,6 +10,20 @@ a `.N` suffix for a second release on the same day); those tags remain as histor
 Reads the per-group run records of i-spi-compute 1.4.1; works with earlier
 runs as before.
 
+### Changed
+- **Data tab tables**: a column with long values (Results > Run `params` and
+  `manifest`, and any other cell over 120 characters) shows a one-line summary,
+  e.g. `View {14 keys} 3.2 kB`; *View* opens the full value, pretty-printed, in
+  a modal. The other columns stay readable. CSV downloads and the RData/JSON
+  bundles keep the full values.
+
+### Removed
+- **Apply prozone correction** switch (`apply_prozone`) and its help note are
+  gone from Change Study Settings; *Hook (prozone) handling* replaces it (its
+  help note now says so). Stored values are kept and the worker still reads
+  them; the app no longer writes the setting (`set_setting` refuses it and
+  names `hook_handling`; `unset_setting` can still clear a stored override).
+
 ### Fixed
 - **Run settings per curve**: a compute job fits several groups (antigen ×
   feature) into one run record, and before i-spi-compute 1.4.1 each group's save
