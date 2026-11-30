@@ -3,7 +3,7 @@ id: data.results.fit_diagnostics
 title: Fit diagnostics
 audience: user
 category: procedural
-see_also: [glossary.fit_diagnostics_report, glossary.convergence, data.results.eligibility_gates, data.results.run]
+see_also: [glossary.fit_diagnostics_report, glossary.convergence, data.results.eligibility_gates, data.results.run, data.results.weak_standard]
 ---
 Press **Build diagnostics report** to assess the stored fits for the selected
 experiment. It reads the fit, sampler, parameter, gate and LOO results, then
