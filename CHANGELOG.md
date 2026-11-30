@@ -5,7 +5,7 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
-## Unreleased
+## v1.5.1 — Per-antigen settings in the bundles
 
 ### Fixed
 - **Settings in the download bundles now show the values the fits used.**
