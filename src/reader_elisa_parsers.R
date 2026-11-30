@@ -1267,7 +1267,8 @@ build_elisa_antigen_list <- function(combined_data, study_accession,
   antigen_df$project_id                       <- project_id
   antigen_df$study_name                       <- study_accession
   antigen_df$experiment_name                  <- experiment_accession
-  antigen_df$standard_curve_max_concentration <- 100000
+  # Blank: the settings cascade default applies unless the user enters one.
+  antigen_df$standard_curve_max_concentration <- NA_real_
   antigen_df$l_asy_constraint_method          <- "default"
   antigen_df$l_asy_min_constraint             <- 0
   antigen_df$l_asy_max_constraint             <- 0

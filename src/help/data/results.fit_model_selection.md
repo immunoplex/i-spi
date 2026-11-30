@@ -14,4 +14,10 @@ This table lists **every** model candidate that was fitted for a curve, not just
 
 ::: more
 Selection isn't a plain "lowest score wins" — only eligible candidates are ranked at all. If none pass every gate, the app falls back to the widest-dynamic-range candidate and flags it rather than silently returning nothing; treat a fallback selection with more caution than a normal one.
+
+For Bayesian fits, eligible models whose LOO scores are virtually tied
+(within 4 elpd, or within 2 standard errors of the difference) are resolved
+to the one with the fewest parameters, so `is_best` can sit on a row whose
+`selection_score` is slightly below the top; the `criterion` then ends in
+`+parsimony`. See [[glossary.model_selection_bayesian|Bayesian model selection]].
 :::

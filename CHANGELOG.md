@@ -5,6 +5,31 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
+## Unreleased
+
+### Fixed
+- **Settings in the download bundles now show the values the fits used.**
+  The `settings` sheet was resolved for the experiment only, so a setting set
+  per antigen and feature (Top Standard Concentration from the layout upload)
+  showed the system default instead. The sheet now has an
+  `antigen_feature_values` column, and the bundles (RData, JSON, Excel) carry a
+  new `settings_by_antigen` table: one row per experiment, antigen, feature and
+  setting wherever a value differs from the sheet, resolved with the same
+  function the compute worker uses before a fit.
+
+### Changed
+- **Layout templates leave `standard_curve_max_concentration` blank** (bead,
+  ELISA and flow templates; was pre-filled with 100000). A value in the layout
+  becomes a per-antigen, per-feature setting at upload and overrides the
+  cascade; blank leaves Top Standard Concentration to the settings cascade
+  (system default 10000). Enter the standard's undiluted concentration there
+  only when it is known. The template examples now show 10000. Existing
+  studies keep their stored values.
+- **Help: Bayesian model selection resolves virtual ties to the simpler
+  model** (curveRcore 0.10.0 / curveRbayes 0.7.0 in i-spi-compute). The
+  *Model selection (Bayesian)* and *Fit / model selection* notes explain the
+  rule and the `+parsimony` criterion label.
+
 ## v1.5.0 — Weak standard check
 
 ### Added

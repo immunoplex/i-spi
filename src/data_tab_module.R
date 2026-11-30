@@ -150,6 +150,119 @@ DT_LONG_CELL_CHARS <- 120L
   ev
 }
 
+# The settings sheet above is resolved for the experiment, but a setting can
+# also be set per feature or per feature + antigen (the layout upload writes
+# Top Standard Concentration at that level), and a fit uses the value resolved
+# at its own curve's full key. .settings_by_antigen() compares the two.
+#   base     : the settings sheet (.settings_for_export)
+#   resolved : resolve_settings_for_curves() for the exported curves
+#   curves   : curve_lookup (curve_id, experiment_accession, antigen, feature)
+# Returns list(
+#   settings = base plus `antigen_feature_values`: for each setting whose value
+#              differs for some antigen x feature, which value and where;
+#              NA where every curve uses the sheet's value,
+#   by_antigen = one row per experiment x antigen x feature x setting for the
+#              settings that differ anywhere, with the value, where it was set
+#              and whether it differs from the settings sheet).
+# Pure (no database) so it can be tested.
+.SETTINGS_LIST_MAX <- 8L
+
+.settings_value_same <- function(a, b, type) {
+  na_a <- is.na(a); na_b <- is.na(b)
+  if (na_a || na_b) return(na_a && na_b)
+  if (type %in% c("numeric", "integer")) {
+    x <- suppressWarnings(as.numeric(a)); y <- suppressWarnings(as.numeric(b))
+    if (!is.na(x) && !is.na(y)) return(isTRUE(all.equal(x, y)))
+  }
+  if (identical(type, "boolean")) return(identical(.settings_as_bool(a), .settings_as_bool(b)))
+  identical(trimws(as.character(a)), trimws(as.character(b)))
+}
+
+.settings_by_antigen <- function(base, resolved, curves) {
+  empty <- data.frame(experiment_accession = character(), antigen = character(),
+                      feature = character(), param_name = character(),
+                      param_label = character(), value = character(),
+                      set_at = character(), settings_sheet_value = character(),
+                      differs_from_settings_sheet = logical(),
+                      stringsAsFactors = FALSE)
+  if (is.null(base) || !nrow(base)) return(list(settings = base, by_antigen = empty))
+  base$antigen_feature_values <- NA_character_
+  need <- c("curve_id", "experiment_accession", "antigen", "feature")
+  if (is.null(resolved) || !nrow(resolved) || is.null(curves) || !nrow(curves) ||
+      !all(need %in% names(curves)))
+    return(list(settings = base, by_antigen = empty))
+
+  cv <- unique(data.frame(curve_id = as.numeric(curves$curve_id),
+                          experiment_accession = as.character(curves$experiment_accession),
+                          antigen = as.character(curves$antigen),
+                          feature = as.character(curves$feature),
+                          stringsAsFactors = FALSE))
+  r <- data.frame(curve_id = as.numeric(resolved$curve_id),
+                  param_name = as.character(resolved$param_name),
+                  value = as.character(resolved$value_text),
+                  tier_rank = suppressWarnings(as.integer(resolved$tier_rank)),
+                  stringsAsFactors = FALSE)
+  r <- r[r$param_name %in% base$param_name, , drop = FALSE]
+  r <- merge(cv, r, by = "curve_id")
+  if (!nrow(r)) return(list(settings = base, by_antigen = empty))
+  # Settings are uniform over the plates of one experiment x antigen x feature.
+  r <- r[!duplicated(r[, c("experiment_accession", "antigen", "feature", "param_name")]), ,
+         drop = FALSE]
+  r$curve_id <- NULL
+
+  bi <- match(r$param_name, base$param_name)
+  type <- if ("param_data_type" %in% names(base)) as.character(base$param_data_type) else
+            rep("character", nrow(base))
+  r$settings_sheet_value <- as.character(base$effective_text)[bi]
+  r$differs_from_settings_sheet <- mapply(function(v, b, t) !.settings_value_same(v, b, t),
+                                          r$value, r$settings_sheet_value, type[bi],
+                                          USE.NAMES = FALSE)
+  varying <- unique(r$param_name[r$differs_from_settings_sheet])
+  if (!length(varying)) return(list(settings = base, by_antigen = empty))
+
+  multi_exp <- length(unique(r$experiment_accession)) > 1L
+  where <- if (multi_exp) paste0(r$experiment_accession, " ", r$antigen, "/", r$feature)
+           else paste0(r$antigen, "/", r$feature)
+  r$set_at <- settings_tier_label(r$tier_rank)
+
+  for (p in varying) {
+    rp <- r[r$param_name == p, , drop = FALSE]
+    wp <- where[r$param_name == p]
+    d  <- rp$differs_from_settings_sheet
+    parts <- vapply(unique(rp$value[d]), function(v) {
+      k  <- d & rp$value %in% v
+      ws <- sort(wp[k])
+      shown <- if (length(ws) > .SETTINGS_LIST_MAX)
+        paste0(paste(ws[seq_len(.SETTINGS_LIST_MAX)], collapse = ", "),
+               " and ", length(ws) - .SETTINGS_LIST_MAX, " more")
+      else paste(ws, collapse = ", ")
+      sprintf("%s (set at %s): %s", if (is.na(v)) "unset" else v,
+              paste(unique(rp$set_at[k]), collapse = "/"), shown)
+    }, character(1))
+    base$antigen_feature_values[base$param_name == p] <-
+      sprintf("differs for %d of %d antigen x feature: %s", sum(d), nrow(rp),
+              paste(parts, collapse = "; "))
+  }
+
+  out <- r[r$param_name %in% varying, , drop = FALSE]
+  out$param_label <- as.character(base$param_label)[match(out$param_name, base$param_name)]
+  out <- out[order(out$param_name, out$experiment_accession, out$antigen, out$feature), , drop = FALSE]
+  out <- out[, names(empty), drop = FALSE]
+  rownames(out) <- NULL
+  list(settings = base, by_antigen = out)
+}
+
+# Both settings frames for a bundle: the experiment-level sheet (with the
+# per-antigen x feature summary column) and the detail. NULL-safe like
+# .settings_for_export: a hiccup never blocks a data download.
+.settings_frames_for_export <- function(pool, s, curves) {
+  base <- .settings_for_export(pool, s)
+  resolved <- tryCatch(resolve_settings_for_curves(pool, curves$curve_id),
+                       error = function(e) NULL)
+  tryCatch(.settings_by_antigen(base, resolved, curves),
+           error = function(e) list(settings = base, by_antigen = NULL))
+}
+
 # Annotation rows for the Data-tab bundle, scoped to (project, study, experiment)
 # — the same scope as .settings_for_export. Returns list(analyte, level, order).
 # NULL-safe: a hiccup yields empty blocks, never blocks a data download.
@@ -509,7 +622,7 @@ dataTabServer <- function(input, output, session, conn, scope, reload_trigger,
         n_rows      = vapply(tables, function(d) if (is.null(d)) 0L else nrow(d), integer(1)),
         description = vapply(names(tables), function(t) table_doc(t)$what, character(1)),
         stringsAsFactors = FALSE)
-      settings <- .settings_for_export(db_pool, s)      # cascade: metadata + values + provenance
+      sf <- .settings_frames_for_export(db_pool, s, snap$curve_lookup)  # cascade: metadata + values + provenance
       annotations <- .annotations_for_export(db_pool, s) # analyte/level/order for this experiment
       bundle <- list(
         study       = s$study,
@@ -518,7 +631,8 @@ dataTabServer <- function(input, output, session, conn, scope, reload_trigger,
         generated_at = as.character(Sys.time()),
         manifest    = manifest,
         weights_meta = weights_meta_for(tables),
-        settings    = settings,
+        settings    = sf$settings,
+        settings_by_antigen = sf$by_antigen,
         annotations = annotations,
         tables      = tables)
       save(bundle, file = file)
@@ -539,7 +653,8 @@ dataTabServer <- function(input, output, session, conn, scope, reload_trigger,
         snap     <- full_snapshot()
         snap     <- snap[names(snap) != "xmap_antigen_family"]   # retired from bundle
         tables   <- lapply(snap, .json_safe_df)
-        settings <- .json_safe_df(.settings_for_export(db_pool, s))
+        sf       <- .settings_frames_for_export(db_pool, s, snap$curve_lookup)
+        settings <- .json_safe_df(sf$settings)
         annotations <- lapply(.annotations_for_export(db_pool, s),
                               function(df) if (is.data.frame(df)) .json_safe_df(df) else df)
         manifest <- data.frame(
@@ -557,6 +672,7 @@ dataTabServer <- function(input, output, session, conn, scope, reload_trigger,
           manifest     = manifest,
           weights_meta = .json_safe_df(weights_meta_for(tables)),
           settings     = settings,
+          settings_by_antigen = .json_safe_df(sf$by_antigen),
           annotations  = annotations,
           tables       = tables)
       }, error = function(e) list(error = paste("bundle build failed:", conditionMessage(e))))
@@ -599,9 +715,14 @@ dataTabServer <- function(input, output, session, conn, scope, reload_trigger,
           n_rows      = vapply(tables, function(d) if (is.null(d)) 0L else nrow(d), integer(1)),
           description = vapply(names(tables), function(t) table_doc(t)$what, character(1)),
           stringsAsFactors = FALSE)
-        settings <- .json_safe_df(.settings_for_export(db_pool, s))
+        sf <- .settings_frames_for_export(db_pool, s, snap$curve_lookup)
+        settings <- .json_safe_df(sf$settings)
         if (is.null(settings) || !nrow(settings))
           settings <- data.frame(Message = "No settings resolved yet.")
+        by_antigen <- .json_safe_df(sf$by_antigen)
+        if (is.null(by_antigen) || !nrow(by_antigen))
+          by_antigen <- data.frame(Message = paste(
+            "Every antigen and feature uses the values on the settings sheet."))
         ann <- .annotations_for_export(db_pool, s)
         ann_sheets <- stats::setNames(
           lapply(ann, function(df) {
@@ -610,7 +731,7 @@ dataTabServer <- function(input, output, session, conn, scope, reload_trigger,
           }),
           paste0("annotations_", names(ann)))
         c(list(manifest = manifest, weights_meta = .json_safe_df(weights_meta_for(tables)),
-               settings = settings), ann_sheets, tables)
+               settings = settings, settings_by_antigen = by_antigen), ann_sheets, tables)
       }, error = function(e)
         list(error = data.frame(message = paste("bundle build failed:", conditionMessage(e)))))
 
