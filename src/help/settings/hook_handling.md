@@ -4,7 +4,7 @@ title: Hook (prozone) handling
 audience: both
 category: compute-decision
 params: [hook_handling, hook_mask_sd, hook_mask_max_levels]
-see_also: [glossary.hook_effect, glossary.auto_mask, glossary.hook_unresolved, settings.apply_prozone, glossary.noise_model]
+see_also: [glossary.hook_effect, glossary.auto_mask, glossary.hook_unresolved, glossary.noise_model]
 references:
   - text: "curveRcore reference: detect_hook(), hook_mask() and preprocess_standards(hook_handling =)"
     url: "https://immunoplex.github.io/curveRcore/reference/index.html"
@@ -27,9 +27,9 @@ can make a high sample read low.
   off. It is kept so earlier results reproduce; it is not recommended.
 - **None**: every standard is fitted as measured.
 
-Studies that already had fits when this setting arrived keep their earlier
-behaviour (*correct*, or *none* if the prozone correction was switched off)
-until you change it here.
+This setting replaces the earlier **Apply prozone correction** switch (on =
+*correct*, off = *none*). Studies that already had fits when this setting
+arrived keep their earlier behaviour until you change it here.
 
 **Detection threshold** (default 1): how far below the peak, in noise standard
 deviations, a level must fall to count as hooked. A dip within the noise is not

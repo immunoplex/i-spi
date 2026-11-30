@@ -43,13 +43,23 @@ UI_PARAM_NAME_MAP <- c(
   mean_mfi        = NA_character_,   # deprecated: refuse
   default_source  = NA_character_    # deprecated: refuse
 )
-.canonical_param <- function(param_name) {
+# ---- Retired settings: kept in the database, no longer edited ----------------
+# Still read where stored (the worker honours an existing apply_prozone, mapped
+# to hook_handling), but not shown in the cascade editor and not written again.
+#   apply_prozone -> replaced by hook_handling (I-SPI 1.4.1 / i-spi-compute 1.4.0)
+SETTINGS_RETIRED <- c(
+  apply_prozone = "hook_handling"
+)
+.canonical_param <- function(param_name, allow_retired = FALSE) {
   if (param_name %in% names(UI_PARAM_NAME_MAP)) {
     mapped <- UI_PARAM_NAME_MAP[[param_name]]
     if (is.na(mapped))
       stop(sprintf("set_setting: '%s' is deprecated and is no longer stored", param_name))
-    return(mapped)
+    param_name <- mapped
   }
+  if (!allow_retired && param_name %in% names(SETTINGS_RETIRED))
+    stop(sprintf("set_setting: '%s' is retired; set '%s' instead", param_name,
+                 SETTINGS_RETIRED[[param_name]]))
   param_name
 }
 
@@ -158,6 +168,7 @@ settings_editor_view <- function(pool, project, study, experiment = NULL,
   params <- list(s$project, s$study, s$experiment, s$feature, s$antigen)
   if (!is.null(group)) params <- c(params, list(group))
   df <- .settings_q(pool, sql, params)
+  if (nrow(df)) df <- df[!df$param_name %in% names(SETTINGS_RETIRED), , drop = FALSE]
   if (nrow(df)) df$effective_value <- mapply(coerce_setting_value, df$effective_text,
                                              df$param_data_type, SIMPLIFY = FALSE)
   df
@@ -257,7 +268,8 @@ set_setting <- function(pool, project, study, param_name, value, user,
 
 unset_setting <- function(pool, project, study, param_name,
                           experiment = NULL, feature = NULL, antigen = NULL) {
-  param_name <- .canonical_param(param_name)
+  # Clearing an override of a retired setting is allowed (it only removes it).
+  param_name <- .canonical_param(param_name, allow_retired = TRUE)
   s <- .normalize_scope(project, study, experiment, feature, antigen)
   DBI::dbExecute(pool, sprintf(
     "DELETE FROM %s WHERE project_id=($1)::int AND study_accession=$2

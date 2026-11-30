@@ -52,6 +52,79 @@
 
 # Physical table -> the output id used to render it. The Plates table is special
 # (keeps "stored_header" + selection for plate-ops); everything else is dt_<tbl>.
+# ---- long cells (JSON params, manifests) in the interactive tables ----------
+# A cell such as calib_run.params holds several kB of JSON; shown in full it
+# makes one row taller than the screen. In the interactive table such columns
+# show a one-line summary and a "View" link; the link opens the full value,
+# pretty-printed, in a modal (input$data_tab_cell_view, observed in
+# dataTabServer). Downloads and bundles are untouched: they keep full values.
+DT_LONG_CELL_CHARS <- 120L
+
+# A column as character: jsonb/array list-cells serialised, NULL -> NA.
+.dt_cell_text <- function(col) {
+  if (is.list(col)) return(vapply(col, function(x) {
+    if (is.null(x) || !length(x)) return(NA_character_)
+    if (is.character(x) && length(x) == 1L) return(x)
+    as.character(jsonlite::toJSON(x, auto_unbox = TRUE, null = "null", digits = NA))
+  }, character(1)))
+  as.character(col)
+}
+
+# Names of the character/list columns with any cell longer than n characters.
+.dt_long_cols <- function(df, n = DT_LONG_CELL_CHARS) {
+  if (is.null(df) || !is.data.frame(df) || !nrow(df)) return(character(0))
+  names(df)[vapply(df, function(col) {
+    if (!(is.character(col) || is.list(col))) return(FALSE)
+    v <- .dt_cell_text(col)
+    any(!is.na(v) & nchar(v, type = "chars") > n)
+  }, logical(1))]
+}
+
+# One-line summary of a long cell: "{14 keys} 3.2 kB" for a JSON object,
+# "[8 items] 1.1 kB" for an array, else its first 60 characters.
+.dt_cell_summary <- function(x) {
+  if (is.na(x) || !nzchar(x)) return("")
+  size <- nchar(x, type = "bytes")
+  sz <- if (size >= 1024) sprintf("%.1f kB", size / 1024) else sprintf("%d B", size)
+  p <- if (grepl("^\\s*[[{]", x)) tryCatch(jsonlite::fromJSON(x, simplifyVector = FALSE),
+                                         error = function(e) NULL) else NULL
+  if (is.list(p) && !is.null(names(p))) return(sprintf("{%d key%s} %s", length(p), if (length(p) == 1L) "" else "s", sz))
+  if (is.list(p)) return(sprintf("[%d item%s] %s", length(p), if (length(p) == 1L) "" else "s", sz))
+  paste0(substr(x, 1L, 60L), "\u2026 ", sz)
+}
+
+# Replace the long columns of df (rows as get_table() returns them) with
+# "View" links + summary. Returns list(df, escape): escape = the column indices
+# DT must still HTML-escape (every column except the link columns).
+.dt_compact_long_cols <- function(df, tb, n = DT_LONG_CELL_CHARS) {
+  long <- .dt_long_cols(df, n)
+  if (!length(long)) return(list(df = df, escape = TRUE))
+  for (cl in long) {
+    v <- .dt_cell_text(df[[cl]])
+    df[[cl]] <- vapply(seq_along(v), function(i) {
+      if (is.na(v[i]) || !nzchar(v[i])) return("")
+      sprintf(paste0("<a href=\"#\" class=\"dt-cell-view\" onclick=\"Shiny.setInputValue(",
+                     "'data_tab_cell_view', {table: '%s', col: '%s', row: %d}, ",
+                     "{priority: 'event'}); return false;\">View</a> ",
+                     "<span class=\"text-muted\">%s</span>"),
+              tb, cl, i, htmltools::htmlEscape(.dt_cell_summary(v[i])))
+    }, character(1))
+  }
+  list(df = df, escape = which(!names(df) %in% long))
+}
+
+# The modal for one long cell: the value pretty-printed when it is JSON.
+.dt_cell_modal <- function(tb, col, value, key = NULL) {
+  txt <- if (is.na(value)) "" else value
+  if (grepl("^\\s*[[{]", txt))
+    txt <- tryCatch(as.character(jsonlite::prettify(txt, indent = 2)), error = function(e) txt)
+  shiny::modalDialog(
+    title = paste0(table_doc(tb)$label, " \u00b7 ", col, if (!is.null(key)) paste0(" \u00b7 ", key)),
+    shiny::tags$pre(style = "max-height:65vh; overflow:auto; white-space:pre-wrap; word-break:break-word; font-size:12px;",
+                    txt),
+    size = "l", easyClose = TRUE, footer = shiny::modalButton("Close"))
+}
+
 .dt_output_id <- function(tb) if (identical(tb, "xmap_header")) "stored_header" else paste0("dt_", tb)
 
 # The settings cascade for export: settings_editor_view() gives one row per
@@ -388,10 +461,15 @@ dataTabServer <- function(input, output, session, conn, scope, reload_trigger,
       } else {
         df <- get_table(tb)
       }
-      if (is.null(df) || !nrow(df))
+      esc <- TRUE
+      if (is.null(df) || !nrow(df)) {
         df <- data.frame(Message = "No rows for this study/experiment (not computed yet).")
+      } else if (!tb %in% CAP_TABLES) {
+        # long JSON cells -> summary + "View" (modal); row i = get_table(tb)[i, ]
+        cmp <- .dt_compact_long_cols(df, tb); df <- cmp$df; esc <- cmp$escape
+      }
       DT::datatable(
-        df, rownames = FALSE, filter = "top", caption = cap_note,
+        df, rownames = FALSE, filter = "top", caption = cap_note, escape = esc,
         selection = if (is_header) "single" else "none",   # Plates keeps selection for plate-ops
         options = list(scrollX = TRUE, pageLength = 15, lengthChange = TRUE)
       )
@@ -404,6 +482,19 @@ dataTabServer <- function(input, output, session, conn, scope, reload_trigger,
     )
   }
   for (grp in names(CALIB_TABLE_ORDER)) for (tb in CALIB_TABLE_ORDER[[grp]]) render_table(tb)
+
+  # "View" link of a long cell (see .dt_compact_long_cols): the full value in a
+  # modal. Rows are indexed in get_table() order, which the cache keeps fixed.
+  shiny::observeEvent(input$data_tab_cell_view, {
+    ev <- input$data_tab_cell_view
+    tb <- as.character(ev$table %||% ""); cl <- as.character(ev$col %||% "")
+    i  <- suppressWarnings(as.integer(ev$row %||% NA))
+    if (!tb %in% unlist(CALIB_TABLE_ORDER, use.names = FALSE) || is.na(i)) return()
+    df <- get_table(tb)
+    if (is.null(df) || !cl %in% names(df) || i < 1L || i > nrow(df)) return()
+    key <- if ("job_id" %in% names(df)) paste("job", df$job_id[i]) else paste("row", i)
+    shiny::showModal(.dt_cell_modal(tb, cl, .dt_cell_text(df[[cl]][i]), key))
+  })
 
   # ---- RData bundle: denormalized frames + manifest ---------------------
   output$download_rdata_bundle <- shiny::downloadHandler(
