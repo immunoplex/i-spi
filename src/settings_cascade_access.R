@@ -144,6 +144,35 @@ settings_as_list <- function(resolved) {
 }
 
 # =============================================================================
+# 1b. READ -- effective settings per curve (the worker's resolver)
+# -----------------------------------------------------------------------------
+# resolve_settings_batch() is the function the compute worker calls before a
+# fit, so these are the values a fit uses for every setting a job parameter
+# does not override. Each curve resolves at its full key (project, study,
+# experiment, feature, antigen). tier_rank: 0 system ... 5 full key. One query;
+# the ids are inlined as integers (RPostgres won't bind arrays).
+resolve_settings_for_curves <- function(pool, curve_ids) {
+  ids <- suppressWarnings(as.numeric(curve_ids))
+  ids <- unique(ids[is.finite(ids)])
+  if (!length(ids)) return(data.frame())
+  sql <- sprintf(
+    "SELECT curve_id, param_name, param_data_type, value_text, tier_rank
+       FROM %s(ARRAY[%s]::bigint[])",
+    .settings_tbl("resolve_settings_batch"),
+    paste(sprintf("%.0f", ids), collapse = ","))
+  .settings_q(pool, sql)
+}
+
+# Where a tier_rank value was set, in words.
+SETTINGS_TIER_LABELS <- c("system default", "project", "study", "experiment",
+                          "experiment + feature", "experiment + feature + antigen")
+settings_tier_label <- function(tier_rank) {
+  t <- suppressWarnings(as.integer(tier_rank))
+  ifelse(!is.na(t) & t >= 0L & t <= 5L, SETTINGS_TIER_LABELS[pmin(pmax(t, 0L), 5L) + 1L],
+         NA_character_)
+}
+
+# =============================================================================
 # 2. READ -- editor view (meta-driven: ALL editable params, set or not)
 # =============================================================================
 settings_editor_view <- function(pool, project, study, experiment = NULL,

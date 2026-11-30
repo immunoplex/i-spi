@@ -727,7 +727,9 @@ build_antigen_df <- function(all_plates, study_accession, experiment_accession, 
     experiment_name = rep(experiment_accession, length(antigen_names)),
     antigen_label_on_plate = antigen_names,
     antigen_abbreviation = clean_antigen_label(antigen_names),
-    standard_curve_max_concentration = 100000,
+    # Blank: the settings cascade default (Top Standard Concentration) applies
+    # unless the user enters the standard's undiluted concentration here.
+    standard_curve_max_concentration = NA_real_,
     l_asy_constraint_method = "default",
     l_asy_min_constraint = 0,
     l_asy_max_constraint = 0,
@@ -1144,7 +1146,7 @@ write_workbook_sheets <- function(wb, workbook, bold_style, italic_style) {
       data_start = 5
     ),
     antigen_list = list(
-      rows = list(c("Vietnam342", "IgG_total", "FHA (27)", "FHA", 100000, "unconstrained", 1, 10,
+      rows = list(c("Vietnam342", "IgG_total", "FHA (27)", "FHA", 10000, "unconstrained", 1, 10,
                     "Pertussis", "Filamentous hemagglutinin adhesin ", "Bordetella pertussis strain Tohama I",
                     "SinoBiological", "FHA123456789")),
       data_start = 3,

@@ -174,7 +174,8 @@ build_flowjo_antigen_list <- function(dilutions,
       antigen_label_on_plate            = antigen_actual,   # e.g. "PT"
       antigen_abbreviation              = antigen_actual,   # e.g. "PT"
       feature                           = ab,               # e.g. "IgG"
-      standard_curve_max_concentration  = 100000,
+      # Blank: the settings cascade default applies unless the user enters one.
+      standard_curve_max_concentration  = NA_real_,
       l_asy_constraint_method           = "default",
       l_asy_min_constraint              = 0,
       l_asy_max_constraint              = 0,
@@ -571,7 +572,7 @@ write_flowjo_workbook_sheets <- function(wb, workbook) {
     ),
     antigen_list = list(
       rows       = list(c("prj_64", "Hardik_x_study", "exp_PT_A",
-                           "IgG", "IgG", 100000, "default", 0, 0,
+                           "IgG", "IgG", 10000, "default", 0, 0,
                            "PT", "PT", NA, "sample", NA)),
       data_start = 3,
       extra_header = list(row = 1, col = 7, text = "user defined constraint")
