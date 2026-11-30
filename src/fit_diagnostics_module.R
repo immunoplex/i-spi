@@ -19,6 +19,7 @@ fitDiagnosticsUI <- function(id) {
     shiny::actionButton(ns("build"), "Build diagnostics report", icon = shiny::icon("stethoscope"),
                         class = "btn-primary"),
     shiny::uiOutput(ns("verdict")),
+    shiny::uiOutput(ns("weak_standard")),
     shiny::uiOutput(ns("actions")),
     shiny::uiOutput(ns("preview_ui")))
 }
@@ -65,6 +66,14 @@ fitDiagnosticsServer <- function(id, scope, pool, reload_trigger = NULL,
         shiny::tags$ul(lapply(n$text, shiny::tags$li)))
     })
 
+    # Weak standard: what was found, in plain words, with the way to the full
+    # note (why it happens, what to do, literature). The help link fires the
+    # app-level help_show input like every help_icon() in the Data tab.
+    output$weak_standard <- shiny::renderUI({
+      r <- rpt(); if (is.null(r)) return(NULL)
+      fit_diag_weak_standard_panel(r$weak_standard)
+    })
+
     output$actions <- shiny::renderUI({
       if (is.null(rpt())) return(NULL)
       shiny::div(style = "margin:6px 0;",
@@ -94,3 +103,53 @@ fitDiagnosticsServer <- function(id, scope, pool, reload_trigger = NULL,
     list(report = rpt)
   })
 }
+
+
+# The Weak standard panel of the Fit diagnostics tab, or NULL when every
+# standard is fine (or nothing was measured). `ws` = rep$weak_standard.
+fit_diag_weak_standard_panel <- function(ws) {
+  if (!is.data.frame(ws) || !nrow(ws)) return(NULL)
+  weak_v <- c("very weak standard", "weak standard", "weak on some plates")
+  bad <- ws[!ws$verdict %in% c("ok", "not judged"), , drop = FALSE]
+  if (!nrow(bad)) return(NULL)
+  n_weak <- sum(bad$verdict %in% weak_v)
+  # rows in the order of the verdict list (very weak first)
+  ord <- if (exists("FD_WEAK_VERDICTS")) match(bad$verdict, FD_WEAK_VERDICTS) else !bad$verdict %in% weak_v
+  bad <- bad[order(ord), , drop = FALSE]
+  col <- function(nm, i) if (nm %in% names(bad)) bad[[nm]][i] else NA
+  affected <- function(i) .fd_or_na(col("weak", i), 0) + .fd_or_na(col("samples_above", i), .fd_or_na(col("assay_ceiling", i), 0))
+  open_note <- "Shiny.setInputValue('help_show', 'data.results.weak_standard', {priority:'event'}); return false;"
+  cell <- function(x) shiny::tags$td(if (length(x) != 1L || is.na(x)) "" else as.character(x))
+  plat <- function(x) if (is.na(x)) NA else switch(x, bead_array = "bead array", x)
+  rows <- lapply(seq_len(nrow(bad)), function(i) shiny::tags$tr(
+    cell(bad$feature[i]), cell(bad$antigen[i]), cell(col("source", i)), cell(plat(col("platform", i))),
+    shiny::tags$td(shiny::strong(bad$verdict[i])),
+    cell(sprintf("%d of %d", as.integer(affected(i)), as.integer(bad$plates[i]))),
+    cell(bad$median_signal_to_blank[i]), cell(bad$median_pct_samples_above_top[i]),
+    cell(bad$median_plate_reads_x_higher[i])))
+  shiny::div(class = if (n_weak) "alert alert-warning" else "alert alert-info", style = "margin-top:8px;",
+    shiny::strong(if (n_weak) sprintf("Weak standard for %d antigen/feature/standard combination(s)", n_weak)
+                  else "Samples above the standard"),
+    help_icon("data.results.weak_standard", function(x) x),
+    shiny::p(style = "margin:6px 0;",
+      "A standard curve can only turn a signal into a concentration within the signal range the standard itself produces. ",
+      if (n_weak) paste0("Here the standard reads too little above the blank (bead arrays: very weak below 5x, weak below 10x; ",
+                         "ELISA: below 3x and 5x), or many samples read above it while the plate reads 10x or more higher. ",
+                         "Samples above the standard get only a lower bound, and values inside its range are relative to this standard. ",
+                         "Refitting or changing models cannot fix this; the remedy is a stronger standard, a higher sample dilution, ",
+                         "or analysing these features as signal or relative values. ")
+      else "",
+      "Where samples are simply above a good standard (or, on ELISA plates, at the assay's ceiling), dilute them further; ",
+      "with 30% or more of the samples above, the curves break down."),
+    shiny::tags$table(class = "table table-condensed", style = "background:transparent; margin-bottom:6px;",
+      shiny::tags$thead(shiny::tags$tr(lapply(c("Feature", "Antigen", "Standard", "Platform", "Verdict", "Plates affected",
+        "Top standard / blank (median)", "% samples above top standard (median)", "Plate reads x higher (median)"),
+        shiny::tags$th))),
+      shiny::tags$tbody(rows)),
+    shiny::tags$a(href = "#", onclick = open_note,
+      "Why this happens, what to do, and the literature \u2192"))
+}
+
+# NA/NULL-safe default for the panel's counts.
+.fd_or_na <- function(x, default) if (is.null(x) || length(x) != 1L || is.na(x)) default else x
+

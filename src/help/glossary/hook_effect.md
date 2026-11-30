@@ -4,7 +4,7 @@ title: Hook effect (prozone, high-dose hook)
 audience: user
 category: glossary
 topic: Curve models and fitting
-see_also: [settings.hook_handling, glossary.auto_mask, glossary.hook_unresolved, glossary.standard_wells]
+see_also: [settings.hook_handling, glossary.auto_mask, glossary.hook_unresolved, glossary.standard_wells, data.results.weak_standard.mechanisms]
 ---
 
 The **hook effect** (also called the prozone or high-dose hook) is a fall in

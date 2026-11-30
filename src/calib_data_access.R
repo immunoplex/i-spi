@@ -846,6 +846,67 @@ fetch_calib_standards_hook_scoped <- function(pool, project, study, experiment) 
     params = list(project, study, experiment))
 }
 
+# Per (curve, method): how strong the standard is against the plate it sits on,
+# for the weak-standard rule of the fit diagnostics. All on the RAW response:
+#   std_top / std_bottom  highest / lowest level mean of the standard (wells in
+#                         the fit or masked by the hook rule; manual masks out)
+#   blank_median          median of the curve's included blank wells
+#   n_samples, n_above    test samples of the same plate/antigen/feature, and how
+#                         many read above std_top (unmasked, positive)
+#   smp_p99               99th percentile of those samples' responses
+#   plate_max             highest response of any sample or standard well on the
+#                         plate (what the assay could read in that run)
+# Aggregated in SQL: no well-level rows cross the wire.
+fetch_calib_standard_strength_scoped <- function(pool, project, study, experiment) {
+  .calib_q(pool, sprintf(
+    "WITH cl AS (
+       SELECT curve_id, plateid, antigen, feature, COALESCE(NULLIF(wavelength, ''), '__none__') AS wl
+         FROM %1$s
+        WHERE project_id = $1 AND study_accession = $2 AND experiment_accession = $3),
+     lv AS (
+       SELECT cs.curve_id, cs.method, cs.dilution, avg(cs.assay_response_raw::float8) AS m
+         FROM %2$s cs JOIN cl ON cl.curve_id = cs.curve_id
+        WHERE cs.assay_response_raw > 0 AND (cs.included OR cs.exclusion_reason = 'prozone')
+        GROUP BY cs.curve_id, cs.method, cs.dilution),
+     st AS (
+       SELECT curve_id, method, max(m) AS std_top, min(m) AS std_bottom, count(*) AS n_levels
+         FROM lv GROUP BY curve_id, method),
+     bk AS (
+       SELECT cb.curve_id, cb.method,
+              percentile_cont(0.5) WITHIN GROUP (ORDER BY cb.assay_response_raw::float8) AS blank_median
+         FROM %3$s cb JOIN cl ON cl.curve_id = cb.curve_id
+        WHERE cb.included AND cb.assay_response_raw > 0
+        GROUP BY cb.curve_id, cb.method),
+     smp AS (
+       SELECT cl.curve_id, x.antibody_mfi::float8 AS y
+         FROM %4$s x
+         JOIN cl ON x.plateid = cl.plateid AND x.antigen = cl.antigen AND x.feature = cl.feature
+                AND COALESCE(NULLIF(x.wavelength, ''), '__none__') = cl.wl
+        WHERE x.project_id = $1 AND x.study_accession = $2 AND x.experiment_accession = $3
+          AND x.antibody_mfi > 0 AND NOT COALESCE(x.masked, FALSE)),
+     pm AS (
+       SELECT plateid, max(y) AS plate_max FROM (
+         SELECT plateid, antibody_mfi::float8 AS y FROM %4$s
+          WHERE project_id = $1 AND study_accession = $2 AND experiment_accession = $3
+         UNION ALL
+         SELECT plateid, antibody_mfi::float8 FROM %5$s
+          WHERE project_id = $1 AND study_accession = $2 AND experiment_accession = $3) z
+        GROUP BY plateid)
+     SELECT st.curve_id, st.method, st.std_top, st.std_bottom, st.n_levels, bk.blank_median,
+            count(s.y) AS n_samples, count(s.y) FILTER (WHERE s.y > st.std_top) AS n_above,
+            percentile_cont(0.99) WITHIN GROUP (ORDER BY s.y) AS smp_p99,
+            max(pm.plate_max) AS plate_max
+       FROM st
+       JOIN cl ON cl.curve_id = st.curve_id
+       LEFT JOIN bk ON bk.curve_id = st.curve_id AND bk.method = st.method
+       LEFT JOIN smp s ON s.curve_id = st.curve_id
+       LEFT JOIN pm ON pm.plateid = cl.plateid
+      GROUP BY st.curve_id, st.method, st.std_top, st.std_bottom, st.n_levels, bk.blank_median",
+    .tbl("curve_lookup"), .tbl("calib_standards"), .tbl("calib_blanks"),
+    .tbl("xmap_sample"), .tbl("xmap_standard")),
+    params = list(project, study, experiment))
+}
+
 # Per-sample curveRweights precision weights (calib_weights) for a study/
 # experiment. Same shape/key as calib_samples -- curve_id-keyed, so the
 # existing .fetch_calib_scoped() factory applies directly.

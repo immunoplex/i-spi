@@ -40,8 +40,28 @@ FD_THRESH <- list(
   nu_warn = 3, nu_info = 6,              # Student-t df (bounded below at 2): ~2 = likelihood absorbing misfit
   hess_cond_warn = 1e8,                  # frequentist vcov condition number
   blank_sd_frac = 0.25,                  # blank SD / lowest raw standard: low end near background
-  hook_drop_log10 = 0.05                 # top standard level this far below the peak (log10, ~11%):
+  hook_drop_log10 = 0.05,                # top standard level this far below the peak (log10, ~11%):
                                          # a hook, for runs without the worker's own detection
+  # Weak standard: per-platform cut-offs are in FD_WEAK_THRESH below.
+  weak_unit_share = 0.5                  # share of a unit's plates that makes it 'warn'
+                                         # ('error' when that share is very weak)
+)
+
+# Weak standard (help: data.results.weak_standard; evidence:
+# data.results.weak_standard.evidence). Per plate, on the raw response:
+#   very_weak / weak   top standard / blank below these: very weak / weak signal
+#   above_info / _warn share of the plate's samples above the top standard
+#   headroom           with samples above: plate max / top standard at or above
+#                      this = the standard is below the samples (weak); below it
+#                      = the samples are simply above a good standard (dilute)
+# Set from every standard curve in the I-SPI database (2026-11): on bead arrays
+# curve quality rises steeply to ~10x and is poor below 5x; curves break down past
+# 30% of samples above; dynamic range halves from 10x headroom. Absorbance tops
+# out by nature (ELISA: samples above the standard are an assay ceiling). Flow
+# cytometry and ECL have no thresholds yet (no outcome data): not judged.
+FD_WEAK_THRESH <- list(
+  bead_array = list(very_weak = 5, weak = 10, above_info = 0.10, above_warn = 0.30, headroom = 10),
+  ELISA      = list(very_weak = 3, weak = 5,  above_info = 0.10, above_warn = NA,   headroom = Inf)
 )
 
 .fd_n  <- function(x) suppressWarnings(as.numeric(x))
@@ -68,6 +88,25 @@ FD_SETTINGS <- c("is_log_response", "is_log_independent", "model_form_list", "ap
   if (!.fd_has(header, "assay_response_variable")) return(NA_character_)
   v <- unique(tolower(stats::na.omit(header$assay_response_variable)))
   if (length(v) == 1L) v else if (!length(v)) NA_character_ else paste(v, collapse = "|")
+}
+
+# Platform of the experiment for the weak-standard thresholds: absorbance = ELISA,
+# ecl = ECL, MFI from a FlowJo export (.xlsx plate file) = flow, other MFI = bead
+# array. list(platform, assumed): with no usable header the bead-array
+# thresholds are used and `assumed` is TRUE.
+.fd_platform <- function(header) {
+  arv <- .fd_response_var(header)
+  if (is.na(arv)) return(list(platform = "bead_array", assumed = TRUE))
+  if (identical(arv, "absorbance")) return(list(platform = "ELISA", assumed = FALSE))
+  if (identical(arv, "ecl")) return(list(platform = "ECL", assumed = FALSE))
+  if (identical(arv, "mfi")) {
+    fn <- if ("file_name" %in% names(header)) tolower(as.character(header$file_name)) else character(0)
+    fn <- fn[!is.na(fn) & grepl("[.]", fn)]
+    ext <- sub("^.*[.]", "", fn)
+    flow <- length(ext) > 0 && mean(ext %in% c("xlsx", "wsp", "fcs")) > 0.5
+    return(list(platform = if (flow) "flow" else "bead_array", assumed = FALSE))
+  }
+  list(platform = "bead_array", assumed = TRUE)
 }
 
 # Noise model and response adjustment recorded in a run's params (worker with
@@ -140,6 +179,45 @@ FD_SETTINGS <- c("is_log_response", "is_log_independent", "model_form_list", "ap
        rule_version = as.character(.fd_or(h$rule_version, NA))[1],
        noise_source = if (is.list(h$noise)) "model" else "replicate SD",
        curves = cv)
+}
+
+# Strength of each plate's standard against its own plate (help:
+# data.results.weak_standard). `ss` = fetch_calib_standard_strength_scoped()
+# rows; `platform` picks the cut-offs (FD_WEAK_THRESH). One row per curve with
+#   signal_to_blank  top standard / median blank (lowest standard level if no blanks)
+#   pct_above        % of the plate's test samples reading above the top standard
+#   plate_headroom   highest response on the plate / top standard
+#   class            very_weak | weak_signal | below_samples | samples_above | ok |
+#                    not_judged (no thresholds for the platform) | NA (not measurable)
+#   above_warn       TRUE when the share above reaches the platform's warning level
+# The first class that applies wins, in that order.
+.fd_standard_strength <- function(ss, platform = "bead_array", W = FD_WEAK_THRESH) {
+  if (!.fd_has(ss, c("curve_id", "std_top"))) return(NULL)
+  top <- .fd_n(ss$std_top)
+  blank <- .fd_n(.fd_or(ss$blank_median, NA)); bottom <- .fd_n(.fd_or(ss$std_bottom, NA))
+  base <- ifelse(is.finite(blank) & blank > 0, blank, bottom)
+  sb <- ifelse(is.finite(top) & is.finite(base) & base > 0, top / base, NA_real_)
+  ns <- .fd_n(.fd_or(ss$n_samples, NA)); na <- .fd_n(.fd_or(ss$n_above, NA))
+  ex <- ifelse(is.finite(ns) & ns > 0, na / ns, NA_real_)
+  hr <- ifelse(is.finite(top) & top > 0, .fd_n(.fd_or(ss$plate_max, NA)) / top, NA_real_)
+  t <- W[[platform]]
+  if (is.null(t)) {
+    cls <- ifelse(is.finite(sb), "not_judged", NA_character_)
+    warn <- rep(FALSE, length(cls))
+  } else {
+    above <- is.finite(ex) & ex >= t$above_info
+    cls <- ifelse(is.finite(sb) & sb < t$very_weak, "very_weak",
+           ifelse(is.finite(sb) & sb < t$weak, "weak_signal",
+           ifelse(above & is.finite(hr) & hr >= t$headroom, "below_samples",
+           ifelse(above, "samples_above",
+           ifelse(is.finite(sb), "ok", NA_character_)))))
+    warn <- is.finite(.fd_n(t$above_warn)) & is.finite(ex) & ex >= .fd_n(t$above_warn)
+  }
+  data.frame(curve_id = as.character(ss$curve_id),
+             method = if ("method" %in% names(ss)) as.character(ss$method) else NA_character_,
+             std_top = top, blank = base, signal_to_blank = sb, samples = ns,
+             pct_above = 100 * ex, plate_headroom = hr, class = cls, above_warn = warn,
+             stringsAsFactors = FALSE)
 }
 
 # Which cascade tier supplies each setting for one (feature, antigen), who set it and
@@ -255,6 +333,7 @@ fit_diag_fetch <- function(pool, project, study, experiment) {
     header = try1(function() fetch_raw_header(pool, project, study, experiment)),
     std    = try1(function() fetch_calib_standards_summary_scoped(pool, project, study, experiment)),
     std_hook = try1(function() fetch_calib_standards_hook_scoped(pool, project, study, experiment)),
+    std_strength = try1(function() fetch_calib_standard_strength_scoped(pool, project, study, experiment)),
     blanks = try1(function() fetch_calib_blanks_summary_scoped(pool, project, study, experiment)),
     groups = groups,
     fit    = try1(function() fetch_calib_fit_scoped(pool, project, study, experiment)),
@@ -667,6 +746,77 @@ fit_diag_fetch <- function(pool, project, study, experiment) {
           "Set Hook handling = mask (Change Study Settings, or Compute fits for one job) and recompute.")
   }
 
+  # -- weak standard (help: data.results.weak_standard) --------------------------------
+  # Is the standard strong enough for the samples on its plate? Measured on the raw
+  # response, per plate, with the platform's cut-offs; the same for both engines.
+  pf <- .fd_platform(d$header)
+  info$platform <- pf$platform; info$platform_assumed <- pf$assumed
+  sst <- .fd_standard_strength(d$std_strength, pf$platform)
+  if (!is.null(sst)) {
+    sst <- sst[sst$curve_id %in% cids & (is.na(sst$method) | sst$method == method), , drop = FALSE]
+    sst <- sst[!duplicated(sst$curve_id), , drop = FALSE]
+  }
+  if (.fd_has(sst)) {
+    pl <- function(ids) plates[match(ids, cids)]
+    r1 <- function(x) round(x, 1)
+    tabs$standard_strength <- data.frame(plate = pl(sst$curve_id), top_standard = r1(sst$std_top),
+      blank = r1(sst$blank), signal_to_blank = r1(sst$signal_to_blank), samples = sst$samples,
+      pct_samples_above_top = r1(sst$pct_above), plate_reads_x_higher = r1(sst$plate_headroom),
+      class = sst$class, stringsAsFactors = FALSE)
+    med <- function(x) stats::median(x, na.rm = TRUE)
+    cnt <- function(k) sum(sst$class %in% k)
+    weak <- sst[sst$class %in% c("very_weak", "weak_signal", "below_samples"), , drop = FALSE]
+    abv  <- sst[sst$class %in% "samples_above", , drop = FALSE]
+    info$standard_strength <- list(platform = pf$platform, platform_assumed = pf$assumed,
+      plates = nrow(sst), weak = nrow(weak), very_weak = cnt("very_weak"),
+      weak_signal = cnt("weak_signal"), below_samples = cnt("below_samples"),
+      samples_above = nrow(abv), not_judged = cnt("not_judged"),
+      median_signal_to_blank = med(sst$signal_to_blank),
+      median_pct_above = med(sst$pct_above), median_plate_headroom = med(sst$plate_headroom))
+    t <- FD_WEAK_THRESH[[pf$platform]]
+    plat_txt <- sprintf("%s thresholds%s", sub("_", " ", pf$platform),
+                        if (pf$assumed) " (platform not recorded; bead array assumed)" else "")
+    if (!is.null(t) && nrow(weak)) {
+      grp <- function(k) weak[weak$class == k, , drop = FALSE]
+      g1 <- grp("very_weak"); g2 <- grp("weak_signal"); g3 <- grp("below_samples")
+      parts <- c(
+        if (nrow(g1))
+          sprintf("on %d plate(s) the top standard reads only %sx the blank (median; very weak, below %sx)",
+                  nrow(g1), .fd_fmt(med(g1$signal_to_blank), 3), t$very_weak),
+        if (nrow(g2))
+          sprintf("on %d plate(s) the top standard reads %sx the blank (median; below %sx)",
+                  nrow(g2), .fd_fmt(med(g2$signal_to_blank), 3), t$weak),
+        if (nrow(g3))
+          sprintf("on %d plate(s) a median %s%% of the samples read above the top standard while the plate reads %sx higher elsewhere",
+                  nrow(g3), .fd_fmt(med(g3$pct_above), 3), .fd_fmt(med(g3$plate_headroom), 3)))
+      sev <- if (nrow(g1) / nrow(sst) >= TH$weak_unit_share) "error"
+             else if (nrow(weak) / nrow(sst) >= TH$weak_unit_share) "warn" else "info"
+      add("weak-standard", sev,
+          sprintf("Weak standard on %d of %d plates: %s. The standard levels off because of what the standard serum contains, not because the assay cannot read higher: samples above it get only a lower bound, and values inside its range are relative to this standard.",
+                  nrow(weak), nrow(sst), paste(parts, collapse = "; ")),
+          sprintf("%s: very weak < %sx, weak < %sx the blank; or >= %s%% samples above with the plate >= %sx higher; plates: %s",
+                  plat_txt, t$very_weak, t$weak, 100 * t$above_info, t$headroom,
+                  paste(sprintf("%s (%s)", pl(weak$curve_id), weak$class), collapse = ", ")),
+          "See the Weak standard note (Data > Results > Fit diagnostics). Use a standard richer in what is measured (a pool of high-responding samples, or subclass-matched standards), run samples at a higher dilution, or analyse this feature as signal or relative values with samples above the standard treated as censored.")
+    }
+    if (!is.null(t) && nrow(abv)) {
+      ceiling_pf <- !is.finite(t$headroom)
+      nwarn <- sum(abv$above_warn)
+      sev <- if (!ceiling_pf && nwarn / nrow(sst) >= TH$weak_unit_share) "warn" else "info"
+      msg <- if (ceiling_pf)
+        sprintf("On %d of %d plates %s%% of the samples (median) read above the top standard, and the standard already reaches close to the highest signal on the plate (%sx): absorbance itself tops out (assay ceiling).",
+                nrow(abv), nrow(sst), .fd_fmt(med(abv$pct_above), 3), .fd_fmt(med(abv$plate_headroom), 3))
+      else
+        sprintf("On %d of %d plates %s%% of the samples (median) read above the top standard, but the plate reads less than %sx higher (median %sx): the samples are simply above a good standard.%s",
+                nrow(abv), nrow(sst), .fd_fmt(med(abv$pct_above), 3), t$headroom,
+                .fd_fmt(med(abv$plate_headroom), 3),
+                if (nwarn) sprintf(" On %d plate(s) %s%% or more are above, where curves break down.", nwarn, 100 * t$above_warn) else "")
+      add("samples-above-standard", sev, msg,
+          sprintf("%s; plates: %s", plat_txt, paste(sprintf("%s (%s%%)", pl(abv$curve_id), r1(abv$pct_above)), collapse = ", ")),
+          "Run the samples at a higher dilution so they fall inside the standard's range; samples above it get only a lower bound.")
+    }
+  }
+
   # -- LOO ----------------------------------------------------------------------------
   lo <- d$loo
   lo <- if (.fd_has(lo, c("curve_id", "pareto_k_bad"))) lo[as.character(lo$curve_id) %in% cids & lo$model_name == model, , drop = FALSE] else NULL
@@ -738,6 +888,9 @@ fit_diag_fetch <- function(pool, project, study, experiment) {
   if (has("^hook-unresolved"))
     act(1, "Review the top standards of the plates listed under hook-unresolved: mask the hooked wells by hand, or raise hook_mask_max_levels if the cap stopped the rule, then recompute.",
         "A hook left in the fit pulls the top of the curve down, which lowers the ULOQ and makes high samples read low.")
+  if (any(ids == "weak-standard" & sev %in% c("warn", "error")))
+    act(1, "The standard is weak for this antigen/feature: use a standard richer in what is measured (a pool of high-responding samples, or subclass-matched standards) or a higher sample dilution; until then analyse it as signal or relative values, with samples above the standard treated as censored.",
+        "Above the standard's own signal no curve gives a concentration; changing the fit or model settings cannot fix a standard that does not reach the samples.")
   if (pooled && info$n_plates >= 2L && het)
     act(2, "Fit similar plates together (same run/day/lot) in separate batches, or use independent per-plate Bayesian fits (bayes_single_plate).",
         "The hierarchy assumes plates are exchangeable; the per-plate parameters show they are not. Per-plate fits cannot be dragged by another plate.")
@@ -800,8 +953,80 @@ fit_diag_build <- function(d, scope = list()) {
   }
   out$findings <- rbind(extra, do.call(rbind, lapply(out$units, `[[`, "findings")))
   out$strategy <- rbind(out$strategy, do.call(rbind, lapply(out$units, `[[`, "strategy")))
+  out$weak_standard <- fit_diag_weak_standard_summary(out)
   out
 }
+
+# Experiment-level view of the weak-standard check: one row per (feature,
+# antigen, standard source), plates counted once even when both engines fitted
+# them. verdict, first that applies (share = weak_unit_share of the plates):
+# not judged (no thresholds for the platform) | very weak standard | weak
+# standard | assay ceiling (ELISA) or samples above standard (bead) at that share
+# | weak on some plates | ceiling / samples above on some plates | ok.
+# NULL when nothing was measured.
+FD_WEAK_VERDICTS <- c("very weak standard", "weak standard", "weak on some plates",
+                      "assay ceiling", "samples above standard", "ceiling on some plates",
+                      "samples above on some plates", "not judged", "ok")
+fit_diag_weak_standard_summary <- function(rep, TH = FD_THRESH) {
+  rows <- do.call(rbind, lapply(rep$units, function(i) {
+    t <- i$tables$standard_strength
+    if (!.fd_has(t)) return(NULL)
+    data.frame(feature = .fd_or(i$feature, NA_character_), antigen = .fd_or(i$antigen, NA_character_),
+               source = .fd_or(i$source, NA_character_), platform = .fd_or(i$platform, "bead_array"),
+               t, stringsAsFactors = FALSE)
+  }))
+  if (!.fd_has(rows)) return(NULL)
+  rows$source[is.na(rows$source)] <- ""
+  rows <- rows[!duplicated(rows[c("feature", "antigen", "source", "plate")]), , drop = FALSE]
+  med <- function(x) round(stats::median(x, na.rm = TRUE), 1)
+  share <- TH$weak_unit_share
+  out <- do.call(rbind, lapply(split(rows, list(rows$feature, rows$antigen, rows$source), drop = TRUE), function(g) {
+    n <- nrow(g); k <- function(x) sum(g$class %in% x)
+    vw <- k("very_weak"); w <- k(c("very_weak", "weak_signal", "below_samples")); sa <- k("samples_above")
+    elisa <- identical(g$platform[1], "ELISA")
+    verdict <- if (k("not_judged") == n) "not judged"
+      else if (vw / n >= share) "very weak standard"
+      else if (w / n >= share) "weak standard"
+      else if (sa / n >= share) (if (elisa) "assay ceiling" else "samples above standard")
+      else if (w) "weak on some plates"
+      else if (sa) (if (elisa) "ceiling on some plates" else "samples above on some plates")
+      else "ok"
+    data.frame(feature = g$feature[1], antigen = g$antigen[1], source = g$source[1],
+      platform = g$platform[1], plates = n, weak = w, very_weak = vw,
+      weak_signal = k("weak_signal"), below_samples = k("below_samples"), samples_above = sa,
+      median_signal_to_blank = med(g$signal_to_blank),
+      median_pct_samples_above_top = med(g$pct_samples_above_top),
+      median_plate_reads_x_higher = med(g$plate_reads_x_higher),
+      verdict = verdict, stringsAsFactors = FALSE)
+  }))
+  out <- out[order(match(out$verdict, FD_WEAK_VERDICTS), out$feature, out$antigen, out$source), , drop = FALSE]
+  rownames(out) <- NULL
+  out
+}
+
+# References of the Weak standard help note, as Markdown lines (empty when the
+# help registry is not loaded, e.g. in unit tests that source this file alone).
+.fd_weak_refs <- function() {
+  reg <- tryCatch(.help_registry(), error = function(e) NULL)
+  refs <- if (is.list(reg)) reg[["data.results.weak_standard"]]$references else NULL
+  if (!length(refs)) return(character(0))
+  vapply(refs, function(r) {
+    if (is.character(r)) return(paste0("- ", r))
+    url <- .fd_or(r$url, if (!is.null(r$doi)) paste0("https://doi.org/", r$doi) else NULL)
+    paste0("- ", .fd_or(r$text, ""), if (!is.null(url)) paste0(" <", url, ">") else "")
+  }, character(1))
+}
+
+FD_WEAK_STANDARD_TEXT <- paste(
+  "A standard curve converts a signal into a concentration only within the signal range the standard itself produces.",
+  "Per plate, on the raw signal: bead-array standards are *very weak* when the top standard reads below 5x the blank and *weak* below 10x;",
+  "ELISA standards below 3x and 5x. A bead-array standard is also weak when 10% or more of the samples read above it while the plate reads at least 10x higher elsewhere.",
+  "The standard then levels off because of what the standard serum contains (for example little of one IgG subclass, competition from more abundant antibodies, matrix at its strongest dilutions), not because the assay cannot read higher.",
+  "Samples above it are reported with a lower bound only, and values inside its range are relative to this standard (by default its top is 10,000 arbitrary units for every feature).",
+  "*Samples above standard* (bead arrays, plate less than 10x higher) means the samples are simply above a good standard; it becomes a warning when 30% or more of the samples are above, where curves break down. On ELISA plates samples above the standard are an *assay ceiling* (absorbance tops out). In both cases dilute the samples further.",
+  "Flow cytometry and ECL plates are measured but not judged (no thresholds yet).",
+  "Remedies: a standard richer in what is measured (a pool of high-responding samples, or subclass-matched standards), a higher sample dilution, or analysing the feature as signal or relative values with samples above the standard treated as censored.",
+  "The thresholds are I-SPI conventions set from every standard curve in the I-SPI database (help: data.results.weak_standard.evidence); no published guideline gives numbers for them.")
 
 .fd_sev_rank <- function(s) match(s, c("info", "warn", "error"), nomatch = 0L)
 
@@ -859,6 +1084,14 @@ fit_diag_report_text <- function(rep) {
   L <- c(L, "## Recommended strategy (ordered)", "")
   L <- c(L, if (is.null(rep$strategy)) "No action needed." else .fd_md_table(rep$strategy[order(rep$strategy$unit, rep$strategy$priority), ]), "")
 
+  ws <- rep$weak_standard
+  if (.fd_has(ws)) {
+    L <- c(L, "## Standard strength (weak-standard check)", "", FD_WEAK_STANDARD_TEXT, "",
+           .fd_md_table(ws), "",
+           "Full explanation in the I-SPI help note *Weak standard* (data.results.weak_standard).", "")
+    refs <- .fd_weak_refs()
+    if (length(refs)) L <- c(L, "References:", "", refs, "")
+  }
   L <- c(L, "## Fit units", "")
   su <- do.call(rbind, lapply(rep$units, function(i) data.frame(
     unit = i$unit, method = i$method, plates = i$n_plates, model = i$model,
@@ -891,6 +1124,7 @@ fit_diag_report_text <- function(rep) {
     if (!is.null(i$tables$plate_params)) L <- c(L, "Per-plate curve parameters (z_* = robust z across plates):", .fd_md_table(i$tables$plate_params), "")
     if (!is.null(i$tables$gate_failures)) L <- c(L, "Gate failures:", .fd_md_table(i$tables$gate_failures), "")
     if (!is.null(i$tables$hook)) L <- c(L, "Hook (prozone) masking per plate (hook handling = mask):", .fd_md_table(i$tables$hook), "")
+    if (!is.null(i$tables$standard_strength)) L <- c(L, "Standard strength per plate (raw response; see Standard strength above):", .fd_md_table(i$tables$standard_strength), "")
   }
   paste(L, collapse = "\n")
 }
@@ -898,6 +1132,7 @@ fit_diag_report_text <- function(rep) {
 fit_diag_report_json <- function(rep) {
   slim <- list(scope = rep$scope, generated = rep$generated, severity = fit_diag_severity(rep),
                thresholds = rep$thresholds, findings = rep$findings, strategy = rep$strategy,
+               weak_standard = rep$weak_standard,
                units = lapply(rep$units, function(i) i[setdiff(names(i), c("findings", "strategy"))]))
   jsonlite::toJSON(slim, auto_unbox = TRUE, na = "null", digits = 6, pretty = TRUE, dataframe = "rows")
 }

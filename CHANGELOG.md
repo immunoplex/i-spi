@@ -5,6 +5,32 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
+## Unreleased
+
+### Added
+- **Weak standard check** in Data > Results > Fit diagnostics. Per plate, on
+  the raw response, with thresholds per platform (from the plate header):
+  - bead arrays: *very weak* when the top standard reads below 5x the blank,
+    *weak* below 10x, or when 10% or more of the samples read above it while
+    the plate reads at least 10x higher elsewhere (the standard serum levels
+    off below the samples, not the assay);
+  - ELISA: very weak below 3x, weak below 5x; samples above the standard are
+    the assay's own ceiling;
+  - flow cytometry and ECL: measured, not judged.
+  Findings `weak-standard` (error when half or more of a fit unit's plates are
+  very weak, warning when half or more are weak) and `samples-above-standard`
+  (samples above a good standard or the ELISA ceiling: dilute further; a
+  warning on bead arrays when half or more of the plates have 30% or more of
+  their samples above). The thresholds were set from all 52,894 standard
+  curves in the database. The tab shows a *Weak standard* panel per feature,
+  antigen and standard source with a plain-language explanation and a link to
+  the help. New help notes: *Weak standard*, *the I-SPI analysis* (the
+  evidence), *why standard curves level off, hook, or stop below the samples*
+  (physical, chemical, biological and immunological mechanisms), *what the
+  literature says*, and one note for each of 12 sources. The report
+  (Markdown/JSON) carries the summary, per-plate tables, the explanation and
+  the references.
+
 ## v1.4.2 — Per-curve run settings; prozone switch retired
 
 Reads the per-group run records of i-spi-compute 1.4.1 (recommended); works
