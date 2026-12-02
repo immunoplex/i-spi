@@ -297,6 +297,50 @@ validate_layout_sheets <- function(sheets, opts = list()) {
           sprintf("project_id must be an integer >= %d", AI_MIN_PROJECT_ID))
   }
 
+  # 4b) the four fit settings the template pre-fills from the settings cascade
+  #     (Top Standard Concentration and the lower-asymptote constraints). A value
+  #     is REQUIRED -- never blank: a blank cell would leave the fit without an
+  #     explicit setting. A value that differs from the study's is intended: it
+  #     overrides the setting for this experiment.
+  if (!is.null(al2) && nrow(al2)) {
+    for (col in names(IMPORT_PARAM_MAP)) {
+      if (!col %in% names(al2)) next      # a missing column is reported in step 2
+      v     <- al2[[col]]
+      blank <- is.na(v) | !nzchar(trimws(as.character(v)))
+      if (any(blank))
+        add("antigen_list", "error", col,
+            sprintf("%d row(s) have no value in '%s'; it is required (the template pre-fills it from your study settings; the standard default is %s)",
+                    sum(blank), col, format(IMPORT_PARAM_BACKUP[[col]], scientific = FALSE)))
+      if (identical(col, "l_asy_constraint_method")) {
+        bad <- !blank & !(trimws(as.character(v)) %in% IMPORT_CONSTRAINT_METHODS)
+        if (any(bad))
+          add("antigen_list", "error", col,
+              sprintf("%d row(s) have an unknown value in '%s' (e.g. '%s'); use one of: %s",
+                      sum(bad), col, as.character(v)[bad][1],
+                      paste(IMPORT_CONSTRAINT_METHODS, collapse = ", ")))
+      } else {
+        n      <- suppressWarnings(as.numeric(as.character(v)))
+        nonnum <- !blank & is.na(n)
+        if (any(nonnum))
+          add("antigen_list", "error", col,
+              sprintf("%d row(s) have a non-numeric value in '%s' (e.g. '%s')",
+                      sum(nonnum), col, as.character(v)[nonnum][1]))
+        if (identical(col, "standard_curve_max_concentration")) {
+          nonpos <- !is.na(n) & n <= 0
+          if (any(nonpos))
+            add("antigen_list", "error", col,
+                sprintf("%d row(s) have a value of 0 or less in '%s'; it must be a positive concentration",
+                        sum(nonpos), col))
+          odd <- !is.na(n) & n > 0 & (n > 1e9 | n < 1e-3)
+          if (any(odd))
+            add("antigen_list", "warning", col,
+                sprintf("%d row(s) have an unusual value in '%s' (e.g. %s): check the decimal separator and the units",
+                        sum(odd), col, format(n[odd][1], scientific = FALSE)))
+        }
+      }
+    }
+  }
+
   # 5) antigen <-> measurement reconciliation (feature explicitness, 11.10)
   #    Every antigen family row lands per (antigen, feature); check the two
   #    sides agree so nothing is silently dropped or invented at commit.

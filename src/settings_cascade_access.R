@@ -173,6 +173,151 @@ settings_tier_label <- function(tier_rank) {
 }
 
 # =============================================================================
+# 1c. READ -- import-time defaults for the antigen_list columns
+# -----------------------------------------------------------------------------
+# The layout template pre-fills four antigen_list columns that the import writes
+# into the cascade at experiment + feature + antigen. The pre-filled value is the
+# one the cascade would use, so a user sets a value once (study or project level)
+# and every template shows it; a cell the user edits overrides it for that
+# experiment only.
+#
+# Template cell, per (experiment, feature, antigen), first match wins:
+#   1. an explicit cascade value at that key (tiers 1-5: the experiment's own
+#      earlier value, the study, the project);
+#   2. the cascade's system default;
+#   3. IMPORT_PARAM_BACKUP, when the lookup itself fails or is not available.
+# An optional step between 1 and 2, OFF by default (options(ispi.import_sibling_default
+# = TRUE) turns it on): the value another experiment of the same study has for the same
+# feature and antigen (the most recently changed). It is off because every import before
+# v1.5.2 wrote a per-antigen copy of the template's old default (100000), so in existing
+# studies it would carry that old default forward into new templates.
+# A template cell is never blank. At import the comparison is NOT made against
+# this chain but against the cascade alone (import_baseline_for_keys), because
+# that is what a fit uses when no per-antigen row is written.
+# =============================================================================
+IMPORT_PARAM_MAP <- c(
+  standard_curve_max_concentration = "standard_curve_concentration",
+  l_asy_min_constraint             = "l_asy_min_constraint",
+  l_asy_max_constraint             = "l_asy_max_constraint",
+  l_asy_constraint_method          = "l_asy_constraint_method"
+)
+# Equal to the system seeds (calib_settings, project -1).
+IMPORT_PARAM_BACKUP <- list(
+  standard_curve_max_concentration = 10000,
+  l_asy_min_constraint             = 0,
+  l_asy_max_constraint             = 0,
+  l_asy_constraint_method          = "default"
+)
+IMPORT_CONSTRAINT_METHODS <- c("default", "user_defined", "range_of_blanks", "geometric_mean_of_blanks")
+
+# Typed value of a settings text; NA when it cannot be read.
+.import_typed <- function(template_col, text) {
+  if (identical(template_col, "l_asy_constraint_method")) {
+    t <- trimws(as.character(text)); t[!nzchar(t)] <- NA_character_; t
+  } else suppressWarnings(as.numeric(text))
+}
+
+.import_keys <- function(keys) {
+  k <- data.frame(experiment = as.character(keys$experiment),
+                  feature    = as.character(keys$feature),
+                  antigen    = as.character(keys$antigen), stringsAsFactors = FALSE)
+  k[is.na(k)] <- SETTINGS_NONE
+  k
+}
+
+# Effective cascade value per key (resolve_settings at the key's full scope).
+# inherited = TRUE leaves the antigen out, so the key's own per-antigen row does
+# not count: the value a fit would use if no row were written. Never throws.
+resolve_setting_for_keys <- function(pool, project, study, param_name, keys, inherited = FALSE) {
+  k <- .import_keys(keys)
+  k$value <- NA_character_; k$tier_rank <- NA_integer_
+  if (!nrow(k)) return(k)
+  sql <- sprintf("SELECT value_text, tier_rank FROM %s(($1)::int, $2, $3, $4, $5) WHERE param_name = $6",
+                 .settings_tbl("resolve_settings"))
+  for (i in seq_len(nrow(k))) {
+    r <- tryCatch(.settings_q(pool, sql, list(as.integer(project), .norm_txt(study), k$experiment[i],
+                                              k$feature[i], if (inherited) SETTINGS_NONE else k$antigen[i],
+                                              param_name)),
+                  error = function(e) data.frame())
+    if (nrow(r)) { k$value[i] <- as.character(r$value_text[1]); k$tier_rank[i] <- as.integer(r$tier_rank[1]) }
+  }
+  k
+}
+
+# The most recently changed per-antigen value of ANOTHER experiment of the study
+# for the same feature and antigen. NA when there is none. Never throws.
+sibling_setting_for_keys <- function(pool, project, study, param_name, keys) {
+  k <- .import_keys(keys)
+  k$value <- NA_character_; k$from_experiment <- NA_character_
+  if (!nrow(k)) return(k)
+  sql <- sprintf("SELECT experiment_accession,
+                         COALESCE(param_numeric_value::text, param_integer_value::text,
+                                  param_boolean_value::text, param_character_value) AS v
+                    FROM %s
+                   WHERE project_id = ($1)::int AND study_accession = $2 AND param_name = $3
+                     AND feature = $4 AND antigen = $5
+                     AND experiment_accession <> '__none__' AND experiment_accession <> $6
+                   ORDER BY updated_at DESC LIMIT 1", .settings_tbl("calib_settings"))
+  for (i in seq_len(nrow(k))) {
+    if (k$feature[i] == SETTINGS_NONE || k$antigen[i] == SETTINGS_NONE) next
+    r <- tryCatch(.settings_q(pool, sql, list(as.integer(project), .norm_txt(study), param_name,
+                                              k$feature[i], k$antigen[i], k$experiment[i])),
+                  error = function(e) data.frame())
+    if (nrow(r)) { k$value[i] <- as.character(r$v[1]); k$from_experiment[i] <- as.character(r$experiment_accession[1]) }
+  }
+  k
+}
+
+# The template cell for each key, typed (numeric, or character for the method),
+# never NA. Returns keys plus value and source ("cascade", "study sibling",
+# "system default", "backup").
+template_default_for_keys <- function(pool, project, study, template_col, keys) {
+  param  <- IMPORT_PARAM_MAP[[template_col]]
+  backup <- IMPORT_PARAM_BACKUP[[template_col]]
+  res    <- resolve_setting_for_keys(pool, project, study, param, keys)
+  explicit <- !is.na(res$tier_rank) & res$tier_rank >= 1L
+  use_sib <- isTRUE(getOption("ispi.import_sibling_default", FALSE))
+  sib    <- if (use_sib) sibling_setting_for_keys(pool, project, study, param, keys) else
+    data.frame(.import_keys(keys), value = NA_character_, from_experiment = NA_character_,
+               stringsAsFactors = FALSE)
+  typed_res <- .import_typed(template_col, res$value)
+  typed_sib <- .import_typed(template_col, sib$value)
+  value  <- if (is.character(backup)) rep(NA_character_, nrow(res)) else rep(NA_real_, nrow(res))
+  source <- rep("backup", nrow(res))
+  for (i in seq_len(nrow(res))) {
+    if (explicit[i] && !is.na(typed_res[i]))   { value[i] <- typed_res[i]; source[i] <- "cascade" }
+    else if (!is.na(typed_sib[i]))             { value[i] <- typed_sib[i]; source[i] <- "study sibling" }
+    else if (!is.na(typed_res[i]))             { value[i] <- typed_res[i]; source[i] <- "system default" }
+    else                                       { value[i] <- backup;       source[i] <- "backup" }
+  }
+  data.frame(.import_keys(keys), value = value, source = source, stringsAsFactors = FALSE)
+}
+
+# What the template builders call: the typed default for each row of `keys`
+# (data.frame(experiment, feature, antigen)), never NA and never blank. With no
+# lookup (offline, tests) or a failing one, the backup constants.
+import_default_values <- function(cascade_default, template_col, keys) {
+  backup <- IMPORT_PARAM_BACKUP[[template_col]]
+  n <- nrow(keys)
+  v <- if (is.function(cascade_default))
+         tryCatch(cascade_default(template_col, keys), error = function(e) NULL) else NULL
+  if (is.null(v) || length(v) != n) return(rep(backup, n))
+  v <- if (is.character(backup)) as.character(v) else suppressWarnings(as.numeric(v))
+  bad <- is.na(v) | (is.character(v) & !nzchar(trimws(v)))
+  v[bad] <- backup
+  v
+}
+
+# The cascade alone, without a key's own per-antigen row: what a fit uses when
+# the import writes nothing (typed; NA when the lookup finds nothing).
+import_baseline_for_keys <- function(pool, project, study, template_col, keys) {
+  r <- resolve_setting_for_keys(pool, project, study, IMPORT_PARAM_MAP[[template_col]], keys,
+                                inherited = TRUE)
+  r$value <- .import_typed(template_col, r$value)
+  r
+}
+
+# =============================================================================
 # 2. READ -- editor view (meta-driven: ALL editable params, set or not)
 # =============================================================================
 settings_editor_view <- function(pool, project, study, experiment = NULL,

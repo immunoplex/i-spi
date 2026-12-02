@@ -674,7 +674,8 @@ generate_elisa_layout_template <- function(combined_data,
                                            element_order = NULL,
                                            bcs_element_order = NULL,
                                            resolved_wells = NULL,
-                                           description_ruleset = NULL) {
+                                           description_ruleset = NULL,
+                                           cascade_default = NULL) {
 
   cat("\n╔══════════════════════════════════════════════════════════╗\n")
   cat("║  GENERATING ELISA LAYOUT TEMPLATE                        ║\n")
@@ -778,7 +779,8 @@ generate_elisa_layout_template <- function(combined_data,
     combined_data = combined_data,
     study_accession = study_accession,
     experiment_accession = experiment_accession,
-    project_id = project_id
+    project_id = project_id,
+    cascade_default = cascade_default
   )
 
   # ---- SHEET 6: assay_response_long ----
@@ -1253,25 +1255,52 @@ build_elisa_timepoint <- function(plates_map, study_accession) {
 
 #' Build antigen_list sheet for ELISA
 build_elisa_antigen_list <- function(combined_data, study_accession,
-                                     experiment_accession, project_id) {
+                                     experiment_accession, project_id,
+                                     cascade_default = NULL) {
 
   antigens <- unique(combined_data$antigen)
   antigens <- antigens[!is.na(antigens)]
 
-  # Build incrementally to avoid recycling issues
-  antigen_df <- data.frame(
-    antigen_label_on_plate = antigens,
-    antigen_abbreviation = antigens,
-    stringsAsFactors = FALSE
-  )
+  # One row per antigen, the feature(s) being derived from the measurements --
+  # unless an antigen is measured with more than one feature (wavelength): then one
+  # row per (antigen, feature), so each can carry its own value.
+  feat_col <- if ("feature" %in% names(combined_data)) as.character(combined_data$feature) else
+    rep(NA_character_, nrow(combined_data))
+  pairs <- unique(data.frame(antigen = as.character(combined_data$antigen), feature = feat_col,
+                             stringsAsFactors = FALSE))
+  pairs <- pairs[!is.na(pairs$antigen), , drop = FALSE]
+  per_feature <- any(table(pairs$antigen) > 1L)
+
+  if (per_feature) {
+    pairs <- pairs[order(match(pairs$antigen, antigens), pairs$feature), , drop = FALSE]
+    antigen_df <- data.frame(
+      antigen_label_on_plate = pairs$antigen,
+      antigen_abbreviation = pairs$antigen,
+      feature = pairs$feature,
+      stringsAsFactors = FALSE
+    )
+    keys <- data.frame(experiment = experiment_accession, feature = pairs$feature,
+                       antigen = pairs$antigen, stringsAsFactors = FALSE)
+  } else {
+    # Build incrementally to avoid recycling issues
+    antigen_df <- data.frame(
+      antigen_label_on_plate = antigens,
+      antigen_abbreviation = antigens,
+      stringsAsFactors = FALSE
+    )
+    f1 <- pairs$feature[match(antigens, pairs$antigen)]
+    keys <- data.frame(experiment = experiment_accession, feature = f1, antigen = antigens,
+                       stringsAsFactors = FALSE)
+  }
   antigen_df$project_id                       <- project_id
   antigen_df$study_name                       <- study_accession
   antigen_df$experiment_name                  <- experiment_accession
-  # Blank: the settings cascade default applies unless the user enters one.
-  antigen_df$standard_curve_max_concentration <- NA_real_
-  antigen_df$l_asy_constraint_method          <- "default"
-  antigen_df$l_asy_min_constraint             <- 0
-  antigen_df$l_asy_max_constraint             <- 0
+  # Pre-filled with what the settings cascade gives for this experiment, feature
+  # and antigen (never blank); see import_default_values().
+  antigen_df$standard_curve_max_concentration <- import_default_values(cascade_default, "standard_curve_max_concentration", keys)
+  antigen_df$l_asy_constraint_method          <- import_default_values(cascade_default, "l_asy_constraint_method", keys)
+  antigen_df$l_asy_min_constraint             <- import_default_values(cascade_default, "l_asy_min_constraint", keys)
+  antigen_df$l_asy_max_constraint             <- import_default_values(cascade_default, "l_asy_max_constraint", keys)
   antigen_df$antigen_family                   <- NA_character_
   antigen_df$antigen_name                     <- NA_character_
   antigen_df$virus_bacterial_strain           <- NA_character_

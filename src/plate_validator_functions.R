@@ -1257,60 +1257,89 @@ upload_specimen_data <- function(conn, plates_map, specimen_type, combined_plate
 }
 
 
-# 11.9a -- shared: write imported antigen fit-settings into the settings cascade.
-# The fitting worker reads settings ONLY from the cascade (resolve_settings), so
-# imported values must land there. Derives the (feature, antigen) pairs from the
-# curves already registered for this experiment (register_curve_lookup runs before
-# every antigen write), then set_setting()s each captured param at full scope depth
-# (project/study/experiment/feature/antigen). Called by ELISA (via
-# upload_antigen_family), bead (import_lumifile) and flow (flowjo_reader) so all
-# three assays route settings identically. Runs on the import transaction conn.
-write_antigen_settings_to_cascade <- function(conn, antigen_df, project_id,
-                                              study_accession, experiment_accession,
-                                              user = "import") {
-  if (is.null(antigen_df) || !nrow(antigen_df) || !"antigen" %in% names(antigen_df))
-    return(invisible(0L))
-  params <- intersect(c("standard_curve_concentration", "l_asy_min_constraint",
-                        "l_asy_max_constraint", "l_asy_constraint_method"),
-                      names(antigen_df))
-  if (!length(params)) return(invisible(0L))
-
-  fa <- tryCatch(DBI::dbGetQuery(conn,
+# The (feature, antigen) pairs registered for an experiment; NULL on error.
+.curve_lookup_pairs <- function(conn, project_id, study_accession, experiment_accession) {
+  tryCatch(DBI::dbGetQuery(conn,
     "SELECT DISTINCT feature, antigen FROM madi_results.curve_lookup
       WHERE project_id = $1 AND study_accession = $2 AND experiment_accession = $3
         AND feature IS NOT NULL AND antigen IS NOT NULL",
     params = list(project_id, study_accession, experiment_accession)),
     error = function(e) NULL)
+}
+
+# 11.9a -- shared: write imported antigen fit-settings into the settings cascade, as OVERRIDES only (v1.5.2).
+# The fitting worker reads settings ONLY from the cascade (resolve_settings), so
+# imported values must land there. Derives the (feature, antigen) pairs from the
+# curves already registered for this experiment (register_curve_lookup runs before
+# every antigen write). A value is written (set_setting at project/study/experiment/
+# feature/antigen) only when it DIFFERS from what the cascade gives without it; an
+# equal value writes nothing and removes an older copy (see below). Called by ELISA (via
+# upload_antigen_family), bead (import_lumifile) and flow (flowjo_reader) so all
+# three assays route settings identically. Runs on the import transaction conn.
+write_antigen_settings_to_cascade <- function(conn, antigen_df, project_id,
+                                              study_accession, experiment_accession,
+                                              user = "import") {
+  none <- list(written = 0L, inherited = 0L)
+  if (is.null(antigen_df) || !nrow(antigen_df) || !"antigen" %in% names(antigen_df))
+    return(invisible(none))
+  # antigen_df is the prepared antigen family: columns carry the PARAMETER names.
+  params <- intersect(unname(IMPORT_PARAM_MAP), names(antigen_df))
+  if (!length(params)) return(invisible(none))
+
+  fa <- .curve_lookup_pairs(conn, project_id, study_accession, experiment_accession)
   if (is.null(fa) || !nrow(fa)) {
     message("    (no registered curves for ", experiment_accession,
             "; antigen settings not written to cascade)")
-    return(invisible(0L))
+    return(invisible(none))
   }
 
-  n <- 0L
+  same_value <- function(a, b) {
+    if (is.na(a) || is.na(b)) return(FALSE)
+    if (is.numeric(a) && is.numeric(b)) return(isTRUE(all.equal(a, b)))
+    identical(trimws(as.character(a)), trimws(as.character(b)))
+  }
+
+  # A cell is an OVERRIDE only when it differs from what the cascade gives this
+  # experiment, feature and antigen without a per-antigen row (the value a fit would
+  # use if nothing were written). An equal cell writes nothing and removes an older
+  # copy, so the experiment keeps following the study/project value. A cell that
+  # differs -- including because the study value changed after the template was
+  # downloaded -- is written for THIS experiment.
+  written <- 0L; inherited <- 0L
+  has_feature <- "feature" %in% names(antigen_df)
   for (i in seq_len(nrow(antigen_df))) {
     ant <- as.character(antigen_df$antigen[i])
     if (is.na(ant) || !nzchar(ant)) next
     feats <- unique(fa$feature[fa$antigen == ant])
+    # a row that names its feature applies to that feature only (the flow combined
+    # experiment lists one row per isotype)
+    if (has_feature && !is.na(antigen_df$feature[i]) && nzchar(trimws(as.character(antigen_df$feature[i]))))
+      feats <- intersect(feats, trimws(as.character(antigen_df$feature[i])))
     if (!length(feats)) next
     for (p in params) {
-      val <- antigen_df[[p]][i]
-      if (length(val) != 1 || is.na(val) ||
-          (is.character(val) && !nzchar(trimws(val)))) next
+      tcol  <- names(IMPORT_PARAM_MAP)[match(p, IMPORT_PARAM_MAP)]
+      cell  <- .import_typed(tcol, antigen_df[[p]][i])
       for (ft in feats) {
+        base <- import_baseline_for_keys(conn, project_id, study_accession, tcol,
+                  data.frame(experiment = experiment_accession, feature = ft, antigen = ant,
+                             stringsAsFactors = FALSE))$value
+        inherit <- is.na(cell) || same_value(cell, base)
         ok <- tryCatch({
-          set_setting(conn, project_id, study_accession, p, val, user,
-                      experiment = experiment_accession, feature = ft, antigen = ant)
+          if (inherit) unset_setting(conn, project_id, study_accession, p,
+                                     experiment = experiment_accession, feature = ft, antigen = ant)
+          else set_setting(conn, project_id, study_accession, p, cell, user,
+                           experiment = experiment_accession, feature = ft, antigen = ant)
           TRUE
         }, error = function(e) {
-          message(sprintf("      (set_setting %s / %s / %s failed: %s)",
+          message(sprintf("      (setting %s / %s / %s failed: %s)",
                           ant, ft, p, conditionMessage(e))); FALSE })
-        if (isTRUE(ok)) n <- n + 1L
+        if (isTRUE(ok)) { if (inherit) inherited <- inherited + 1L else written <- written + 1L }
       }
     }
   }
-  cat("    \u2192 antigen settings written to cascade:", n, "\n")
-  invisible(n)
+  cat("    → antigen settings: ", written, " override(s) written, ", inherited,
+      " following the settings cascade\n", sep = "")
+  invisible(list(written = written, inherited = inherited))
 }
 
 #' Upload antigen family data with deduplication

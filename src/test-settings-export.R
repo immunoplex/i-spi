@@ -116,29 +116,3 @@ test_that("the per-curve resolver calls resolve_settings_batch with integer ids"
   expect_identical(nrow(resolve_settings_for_curves(NULL, character(0))), 0L)
   expect_null(seen)
 })
-
-# ---- Layout templates: Top Standard Concentration is left blank ------------
-# A value written into the layout becomes an experiment + feature + antigen
-# setting at upload and overrides anything set higher in the cascade. The
-# templates used to pre-fill 100000; blank means the cascade value applies
-# (write_antigen_settings_to_cascade skips blank values).
-test_that("generated layouts leave standard_curve_max_concentration blank", {
-  src <- function(f) for (p in c(file.path("src", f), f)) if (file.exists(p)) { source(p); break }
-  suppressWarnings(suppressMessages({ library(tibble); library(dplyr); library(purrr) }))
-  if (!exists("clean_antigen_label")) clean_antigen_label <<- function(x) x   # lives in batch_layout_functions.R
-  src("generate_layout_template_ref.R")
-  plates <- data.frame(source_file = "f", Well = "A1", Type = "S", Description = "x",
-                       plateid = "p", PT = 1, FHA = 2, check.names = FALSE)
-  ag <- build_antigen_df(plates, "S", "E", 1L)
-  expect_identical(nrow(ag), 2L)
-  expect_true(all(is.na(ag$standard_curve_max_concentration)))
-
-  src("reader_elisa_parsers.R")
-  el <- build_elisa_antigen_list(data.frame(antigen = c("PT", "PT", NA)), "S", "E", 1L)
-  expect_true(is.na(el$standard_curve_max_concentration))
-
-  src("generate_flowjo_layout_template.R")
-  dil <- data.frame(antibody = c("IgG", "IgA"), antigen = "PT", stype = "X", source = "src")
-  fl <- suppressMessages(capture.output(x <- build_flowjo_antigen_list(dil, 1L, "S", "E")))
-  expect_true(all(is.na(x$standard_curve_max_concentration)))
-})

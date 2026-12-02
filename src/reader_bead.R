@@ -115,7 +115,8 @@
     # present these are authoritative and generate_layout_template stops
     # re-deriving identity from the raw Description.
     resolved_wells               = opts$resolved_wells,
-    description_ruleset          = opts$description_ruleset
+    description_ruleset          = opts$description_ruleset,
+    cascade_default              = opts$cascade_default
   )
   out
 }

@@ -148,10 +148,17 @@ build_flowjo_plate_id <- function(flowjo_long,
 #   Each ANTIBODY (IgA / IgG / IgM) is treated as an analyte
 #   (equivalent to a bead antigen in bead arrays).
 # ==============================================================
+# The experiment a feature (isotype) lands in at commit: <base>_<feature>. The one
+# definition for the commit split (reader_flow.R) and the template defaults.
+.flow_unit_experiment <- function(base, feature) {
+  if (!is.null(base) && !is.na(base) && nzchar(base)) paste0(base, "_", feature) else feature
+}
+
 build_flowjo_antigen_list <- function(dilutions,
                                        project_id,
                                        study_name,
-                                       experiment_name) {
+                                       experiment_name,
+                                       cascade_default = NULL) {
 
   cat("=== BUILD_FLOWJO_ANTIGEN_LIST ===\n")
 
@@ -174,11 +181,11 @@ build_flowjo_antigen_list <- function(dilutions,
       antigen_label_on_plate            = antigen_actual,   # e.g. "PT"
       antigen_abbreviation              = antigen_actual,   # e.g. "PT"
       feature                           = ab,               # e.g. "IgG"
-      # Blank: the settings cascade default applies unless the user enters one.
+      # placeholders; filled from the settings cascade below
       standard_curve_max_concentration  = NA_real_,
-      l_asy_constraint_method           = "default",
-      l_asy_min_constraint              = 0,
-      l_asy_max_constraint              = 0,
+      l_asy_constraint_method           = NA_character_,
+      l_asy_min_constraint              = NA_real_,
+      l_asy_max_constraint              = NA_real_,
       antigen_family                    = antigen_actual,
       antigen_name                      = antigen_actual,
       virus_bacterial_strain            = NA_character_,
@@ -186,6 +193,15 @@ build_flowjo_antigen_list <- function(dilutions,
       catalog_number                    = NA_character_
     )
   })
+
+  # Pre-fill the four fit settings with what the settings cascade gives for each
+  # isotype's experiment (never blank); see import_default_values().
+  keys <- data.frame(experiment = .flow_unit_experiment(experiment_name, antigen_list$feature),
+                     feature = antigen_list$feature, antigen = antigen_list$antigen_abbreviation,
+                     stringsAsFactors = FALSE)
+  for (col in c("standard_curve_max_concentration", "l_asy_constraint_method",
+                "l_asy_min_constraint", "l_asy_max_constraint"))
+    antigen_list[[col]] <- import_default_values(cascade_default, col, keys)
 
   cat("  Antigen_list rows:", nrow(antigen_list),
       "(antigen:", antigen_actual, "| features:", paste(antibodies, collapse = ", "), ")\n")
@@ -664,7 +680,8 @@ generate_flowjo_layout_template <- function(flowjo_long,
                                              feature  = "MFI",
                                              n_wells  = 96,
                                              resolved_wells      = NULL,
-                                             description_ruleset = NULL) {
+                                             description_ruleset = NULL,
+                                             cascade_default     = NULL) {
 
   cat("\n╔══════════════════════════════════════════════════════════╗\n")
   cat("║  GENERATING FLOWJO LAYOUT TEMPLATE                       ║\n")
@@ -711,7 +728,8 @@ generate_flowjo_layout_template <- function(flowjo_long,
     dilutions       = dilutions,
     project_id      = project_id,
     study_name      = study_name,
-    experiment_name = experiment_name
+    experiment_name = experiment_name,
+    cascade_default = cascade_default
   )
 
   # ----------------------------------------------------------

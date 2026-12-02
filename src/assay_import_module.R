@@ -547,8 +547,25 @@ assay_import_server <- function(id, pool, descriptor, scope) {
             file)
           return(invisible())
         }
+        # The four fit settings in antigen_list (Top Standard Concentration and the
+        # lower-asymptote constraints) are pre-filled from the settings cascade for
+        # this study, so a value set once shows in every template. Anything a
+        # lookup cannot supply falls back to the standard defaults, never blank.
+        sc <- scope()
+        warned <- FALSE
+        cascade_default <- function(col, keys) {
+          r <- template_default_for_keys(pool, sc$project_id, sc$study, col, keys)
+          if (any(r$source == "backup") && !warned) {
+            warned <<- TRUE
+            showNotification(paste("Could not read this study's settings; the template uses the",
+                                   "standard defaults. Check the values before uploading."),
+                             type = "warning", duration = 10)
+          }
+          r$value
+        }
         current_reader()$make_template(
-          rv$raw$template_seed, modifyList(build_opts(), list(output_file = file)))
+          rv$raw$template_seed,
+          modifyList(build_opts(), list(output_file = file, cascade_default = cascade_default)))
       }
     )
 

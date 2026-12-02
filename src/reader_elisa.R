@@ -64,7 +64,8 @@
     element_order        = el,
     bcs_element_order    = bcs,
     resolved_wells       = opts$resolved_wells,
-    description_ruleset  = opts$description_ruleset
+    description_ruleset  = opts$description_ruleset,
+    cascade_default      = opts$cascade_default
   )
   out
 }
