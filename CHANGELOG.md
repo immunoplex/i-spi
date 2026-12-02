@@ -5,6 +5,39 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
+## Unreleased
+
+### Changed
+- **Layout templates inherit the fit settings from the settings cascade.** The
+  `antigen_list` sheet's Top Standard Concentration (`standard_curve_max_concentration`)
+  and lower-asymptote columns are pre-filled with the value the settings give for the
+  experiment, analyte and antigen, so a value set once at study or project level shows
+  in every template (bead, ELISA and flow). Where the settings have no value, the cell
+  shows the default (10000 for the top concentration; was 100000, then blank in 1.5.1).
+  If the settings cannot be read, the template says so and uses the defaults. A cell is
+  never blank. (Copying the value from another experiment of the study is available
+  behind `options(ispi.import_sibling_default = TRUE)` but off, because earlier imports
+  wrote the old 100000 default into every study.)
+- **The import writes only overrides.** A cell that matches what the settings give the
+  experiment writes nothing and removes an older copy, so the experiment keeps following
+  the study value; a cell that differs (including because the study value changed after
+  the template was downloaded) overrides the setting for that experiment, analyte and
+  antigen. Previously every import wrote a per-antigen copy that masked any study-level
+  value. Experiments imported earlier are not changed.
+- **A blank in these four columns is now a validation error**, as is a non-numeric value,
+  a top concentration of 0 or less, or an unknown constraint method; an unusually large or
+  small top concentration is a warning. Templates downloaded from 1.5.1 have blank cells
+  and need the values filled in (or re-downloading).
+
+### Fixed
+- Antigen-list rows that name a feature now apply to that feature only. In the flow
+  combined experiment (one row per isotype) the last isotype's value used to be applied
+  to every isotype.
+
+### Added
+- Help note *Top standard concentration*; the layout-template and upload notes describe
+  the four settings.
+
 ## v1.5.1 — Per-antigen settings in the bundles
 
 ### Fixed

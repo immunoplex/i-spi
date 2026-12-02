@@ -354,7 +354,8 @@ generate_layout_template <- function(all_plates,
                                         assay_response_long_override = NULL,
                                         feature_value = NULL,
                                         resolved_wells = NULL,
-                                        description_ruleset = NULL) {
+                                        description_ruleset = NULL,
+                                        cascade_default = NULL) {
 
   wb <- createWorkbook()
   bold_style <- createStyle(textDecoration = "bold")
@@ -407,7 +408,9 @@ generate_layout_template <- function(all_plates,
     all_plates = all_plates,
     study_accession = study_accession,
     experiment_accession = experiment_accession,
-    project_id = project_id # add project id
+    project_id = project_id, # add project id
+    feature = input_feature_value,
+    cascade_default = cascade_default
   )
 
   # ==========================================================================
@@ -715,24 +718,31 @@ build_plate_id_df <- function(header_list, study_accession, experiment_accession
 
 
 #' Build antigen data frame
-build_antigen_df <- function(all_plates, study_accession, experiment_accession, project_id) {
+build_antigen_df <- function(all_plates, study_accession, experiment_accession, project_id,
+                             feature = NA_character_, cascade_default = NULL) {
 
   metadata_cols <- c("source_file", "Well", "Type", "Description",
                      "% Agg Beads", "Sampling Errors", "Acquisition Time", "plateid")
   antigen_names <- setdiff(names(all_plates), metadata_cols)
+
+  abbr <- clean_antigen_label(antigen_names)
+  # The four fit settings are pre-filled with what the settings cascade gives for
+  # this experiment, feature and antigen (never blank); see import_default_values().
+  keys <- data.frame(experiment = rep(experiment_accession, length(abbr)),
+                     feature = rep(feature, length(abbr)), antigen = abbr,
+                     stringsAsFactors = FALSE)
+  dv <- function(col) import_default_values(cascade_default, col, keys)
 
   tibble(
     project_id = rep(project_id, length(antigen_names)),
     study_name = rep(study_accession, length(antigen_names)),
     experiment_name = rep(experiment_accession, length(antigen_names)),
     antigen_label_on_plate = antigen_names,
-    antigen_abbreviation = clean_antigen_label(antigen_names),
-    # Blank: the settings cascade default (Top Standard Concentration) applies
-    # unless the user enters the standard's undiluted concentration here.
-    standard_curve_max_concentration = NA_real_,
-    l_asy_constraint_method = "default",
-    l_asy_min_constraint = 0,
-    l_asy_max_constraint = 0,
+    antigen_abbreviation = abbr,
+    standard_curve_max_concentration = dv("standard_curve_max_concentration"),
+    l_asy_constraint_method = dv("l_asy_constraint_method"),
+    l_asy_min_constraint = dv("l_asy_min_constraint"),
+    l_asy_max_constraint = dv("l_asy_max_constraint"),
     antigen_family = NA_character_,
     antigen_name = NA_character_,
     virus_bacterial_strain = NA_character_,

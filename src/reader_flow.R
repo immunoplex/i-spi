@@ -205,7 +205,8 @@
     # present these are authoritative for specimen_type/subject_id/timepoint/
     # groupa/groupb; dilution and source keep coming from the dilutions tab.
     resolved_wells      = opts$resolved_wells,
-    description_ruleset = opts$description_ruleset
+    description_ruleset = opts$description_ruleset,
+    cascade_default     = opts$cascade_default
   )
   out
 }
@@ -405,7 +406,7 @@
   }
 
   per_feature <- lapply(feats, function(feat) {
-    exp_feat <- if (!is.null(base_exp)) paste0(base_exp, "_", feat) else feat
+    exp_feat <- .flow_unit_experiment(base_exp, feat)
 
     # antigen_list for this isotype: slice if it already carries feature,
     # otherwise tag it with this feature.
