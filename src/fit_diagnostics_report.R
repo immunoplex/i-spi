@@ -79,7 +79,9 @@ FD_WEAK_THRESH <- list(
 FD_SETTINGS <- c("is_log_response", "is_log_independent", "model_form_list", "apply_prozone",
                  "blank_option", "adapt_delta", "bayes_chains", "bayes_warmup", "bayes_sampling",
                  "bayes_single_plate", "pcov_threshold", "include_measurement_error",
-                 "noise_model", "hook_handling", "hook_mask_sd", "hook_mask_max_levels")
+                 "noise_model", "hook_handling", "hook_mask_sd", "hook_mask_max_levels",
+                 "low_end_handling", "low_end_sd", "low_end_min_sd", "low_end_levels",
+                 "low_end_sides", "low_end_max_per_curve", "low_end_min_plates")
 
 # Assay type of the experiment, from the header's own record of what the response
 # value MEANS ('absorbance' = ELISA, 'mfi' = bead arrays). Same rule as
@@ -123,6 +125,7 @@ FD_SETTINGS <- c("is_log_response", "is_log_independent", "model_form_list", "ap
   m <- tryCatch(jsonlite::fromJSON(json[1], simplifyVector = TRUE), error = function(e) NULL)
   if (is.list(m)) m <- .fd_group_overlay(json[1], m, curve_ids)
   if (is.list(m)) out$hook <- .fd_hook_meta(m$hook)
+  if (is.list(m)) out$low_end <- .fd_low_end_meta(m$low_end)
   if (!is.list(m) || is.null(m$noise_model)) return(out)
   ra <- m$response_adjustment
   out$recorded      <- TRUE
@@ -146,7 +149,7 @@ FD_SETTINGS <- c("is_log_response", "is_log_independent", "model_form_list", "ap
 # and hook settings (its per-curve hook rows stay in params.hook.curves, which
 # then covers every group). Returns m with the record of the group containing
 # curve_ids in place of those top-level keys; m unchanged when there is none.
-.FD_GROUP_KEYS <- c("noise_model", "noise_params", "response_offset", "response_adjustment", "hook")
+.FD_GROUP_KEYS <- c("noise_model", "noise_params", "response_offset", "response_adjustment", "hook", "low_end")
 .fd_group_overlay <- function(json, m, curve_ids) {
   if (!length(curve_ids)) return(m)
   gs <- tryCatch(jsonlite::fromJSON(json, simplifyVector = FALSE)$groups, error = function(e) NULL)
@@ -179,6 +182,23 @@ FD_SETTINGS <- c("is_log_response", "is_log_independent", "model_form_list", "ap
        rule_version = as.character(.fd_or(h$rule_version, NA))[1],
        noise_source = if (is.list(h$noise)) "model" else "replicate SD",
        curves = cv)
+}
+
+# Low-end (dilute-end) outlier record in a run's params (i-spi-compute >= 1.6.0):
+# list(handling, low_end_sd, ..., n_curves, n_assessed, flags, not_assessed) or
+# NULL for older runs. `flags` / `not_assessed` are data frames (curve_id as
+# character) or NULL.
+.fd_low_end_meta <- function(l) {
+  if (!is.list(l) || is.null(l$handling)) return(NULL)
+  df <- function(x) if (is.data.frame(x) && nrow(x) && "curve_id" %in% names(x)) {
+    x$curve_id <- as.character(x$curve_id); x } else NULL
+  list(handling = as.character(l$handling)[1], low_end_sd = .fd_n(.fd_or(l$low_end_sd, NA))[1],
+       low_end_min_sd = .fd_n(.fd_or(l$low_end_min_sd, NA))[1],
+       low_end_levels = .fd_n(.fd_or(l$low_end_levels, NA))[1],
+       low_end_min_plates = .fd_n(.fd_or(l$low_end_min_plates, NA))[1],
+       rule_version = as.character(.fd_or(l$rule_version, NA))[1],
+       n_curves = .fd_n(.fd_or(l$n_curves, NA))[1], n_assessed = .fd_n(.fd_or(l$n_assessed, NA))[1],
+       flags = df(l$flags), not_assessed = df(l$not_assessed))
 }
 
 # Strength of each plate's standard against its own plate (help:
@@ -728,6 +748,41 @@ fit_diag_fetch <- function(pool, project, study, experiment) {
           "Review the top standards of these plates by hand (mask the hooked wells, or check the dilution series). If the cap stopped the rule, raise or remove hook_mask_max_levels and recompute.")
     }
   }
+  # -- low-end (dilute-end) calibrator outliers (i-spi-compute >= 1.6.0) --
+  # Single dilute-end wells far from the same dilution on the other plates of the
+  # fit group. Informational; a warning when a quarter or more of the unit's
+  # curves carry one (then the dilution series or the plates deserve a look).
+  le <- rmeta$low_end
+  info$low_end_handling <- if (!is.null(le)) le$handling else NA_character_
+  if (!is.null(le) && !identical(le$handling, "none")) {
+    pl2 <- function(ids) plates[match(ids, cids)]
+    lf <- if (.fd_has(le$flags, c("curve_id", "dilution", "z")))
+      le$flags[le$flags$curve_id %in% cids, , drop = FALSE] else NULL
+    if (.fd_has(lf)) {
+      nfc <- length(unique(lf$curve_id)); share <- nfc / max(length(cids), 1L)
+      fold <- stats::median(10^abs(.fd_n(lf$deviation)), na.rm = TRUE)
+      tabs$low_end <- data.frame(plate = pl2(lf$curve_id), dilution = lf$dilution, side = lf$side,
+        robust_sd = round(.fd_n(lf$z), 1), fold = round(10^(.fd_n(lf$deviation)), 2),
+        method = lf$method, masked = lf$masked, stringsAsFactors = FALSE)
+      add("low-end-spike", if (share >= 0.25) "warn" else "info",
+          sprintf("%d dilute-end standard well(s) on %d of %d curves (%.0f%%) sit far from the same dilution on the other plates (%d spike, %d dip); %s.",
+                  nrow(lf), nfc, length(cids), 100 * share, sum(lf$side == "high"), sum(lf$side == "low"),
+                  if (identical(le$handling, "mask")) "they were left out of the fit (exclusion reason 'low_spike')" else "they were kept in the fit"),
+          sprintf("low_end_sd=%s; low_end_levels=%s; median size %.2gx; rule v%s; plates: %s",
+                  .fd_fmt(le$low_end_sd), .fd_fmt(le$low_end_levels), fold, .fd_or(le$rule_version, "?"),
+                  paste(utils::head(unique(pl2(lf$curve_id)), 12), collapse = ", ")),
+          if (share >= 0.25) "A quarter or more of these curves are affected: check the standard dilution at the end of the series and the plates' lowest standards before relying on the lower asymptote and LLOQ. Low-end handling = mask leaves the wells out of the fit."
+          else "Nothing required. Low-end handling = mask leaves the wells out of the fit; none removes the flags.")
+    }
+    na <- if (.fd_has(le$not_assessed, c("curve_id", "reason")))
+      le$not_assessed[le$not_assessed$curve_id %in% cids, , drop = FALSE] else NULL
+    if (.fd_has(na))
+      add("low-end-not-assessed", "info",
+          sprintf("%d curve(s) could not be checked for dilute-end outliers: %s.", nrow(na),
+                  paste(unique(na$reason), collapse = "; ")),
+          sprintf("plates: %s", paste(utils::head(pl2(na$curve_id), 12), collapse = ", ")),
+          "Nothing required. The check needs the same dilution series on enough plates of the fit group (low_end_min_plates).")
+  }
   legacy_correct <- is.null(hk) && !is.null(info$job_params) &&
     identical(tolower(.fd_or(if ("apply_prozone" %in% names(info$settings)) info$settings[["apply_prozone"]] else NULL, "true")), "true")
   if ((!is.null(hk) && identical(hk$handling, "correct")) || legacy_correct) {
@@ -1124,6 +1179,7 @@ fit_diag_report_text <- function(rep) {
     if (!is.null(i$tables$plate_params)) L <- c(L, "Per-plate curve parameters (z_* = robust z across plates):", .fd_md_table(i$tables$plate_params), "")
     if (!is.null(i$tables$gate_failures)) L <- c(L, "Gate failures:", .fd_md_table(i$tables$gate_failures), "")
     if (!is.null(i$tables$hook)) L <- c(L, "Hook (prozone) masking per plate (hook handling = mask):", .fd_md_table(i$tables$hook), "")
+    if (!is.null(i$tables$low_end)) L <- c(L, "Low-end (dilute-end) outlier wells:", .fd_md_table(i$tables$low_end), "")
     if (!is.null(i$tables$standard_strength)) L <- c(L, "Standard strength per plate (raw response; see Standard strength above):", .fd_md_table(i$tables$standard_strength), "")
   }
   paste(L, collapse = "\n")

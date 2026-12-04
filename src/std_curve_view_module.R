@@ -112,6 +112,55 @@
 SC_HOOK_STYLE <- list(label = "Standard (masked: hook)", color = "#E66101",
                       symbol = "triangle-down-open")
 
+# Low-end (dilute-end) calibrator outliers (i-spi-compute >= 1.6.0). A purple
+# open diamond: a ring around a flagged well that stays in the fit (handling =
+# flag), and the point itself when the rule left it out of the fit (= mask).
+SC_LOW_STYLE <- list(flag_label = "Low-end outlier (flagged, in fit)",
+                     mask_label = "Standard (masked: low-end outlier)",
+                     color = "#7B3294", symbol = "diamond-open")
+
+# Plot-side view of the low-end record: which standard rows are flagged, with a
+# hover sentence. `sp` = the curve's standards (dilution), `le` =
+# fetch_calib_low_end(). Returns list(flagged = logical, hover = character),
+# both of length nrow(sp); everything FALSE/"" without a record.
+.sc_low_end_rows <- function(sp, le) {
+  n <- if (is.null(sp)) 0L else nrow(sp)
+  out <- list(flagged = rep(FALSE, n), hover = rep("", n))
+  if (!n || is.null(le) || is.null(le$flags) || !nrow(le$flags) || !("dilution" %in% names(sp))) return(out)
+  key <- round(suppressWarnings(as.numeric(sp$dilution)), 6)
+  m <- match(key, round(le$flags$dilution, 6))
+  out$flagged <- !is.na(m)
+  f <- le$flags[m[out$flagged], , drop = FALSE]
+  fold <- 10^f$deviation
+  what <- ifelse(f$side == "high", "spike", "dip")
+  how <- ifelse(f$method %in% "within_curve", "against the curve's own other dilute levels",
+                "against the same dilution on the other plates of the fit group")
+  out$hover[out$flagged] <- sprintf(
+    " — LOW-END OUTLIER (%s): %.2g× the expected value, %.1f robust SD %s. %s",
+    what, fold, abs(f$z), how,
+    if (identical(le$handling, "mask") && any(f$masked %in% TRUE))
+      "Left out of the fit; set Low-end handling to flag or none and recompute to keep it"
+    else "Kept in the fit; set Low-end handling to none and recompute to drop the flag, or to mask to leave it out")
+  out
+}
+
+# Parameters-tab caption fragment for the low-end rule. NULL for runs that
+# predate the setting so their caption is unchanged.
+.sc_low_end_caption <- function(le) {
+  if (is.null(le) || is.null(le$handling) || is.na(le$handling) || !nzchar(le$handling)) return(NULL)
+  if (identical(le$handling, "none")) return("Low-end handling: none")
+  if (!is.na(le$not_assessed) && nzchar(le$not_assessed))
+    return(sprintf("Low-end handling: %s — not assessed (%s)", le$handling, le$not_assessed))
+  nf <- if (is.null(le$flags)) 0L else nrow(le$flags)
+  if (!nf) return(sprintf("Low-end handling: %s — no outlier at the dilute end", le$handling))
+  nm <- sum(le$flags$masked %in% TRUE)
+  fb <- any(le$flags$method %in% "within_curve")
+  sprintf("Low-end handling: %s — %d dilute-end well%s flagged%s%s", le$handling, nf,
+          if (nf == 1L) "" else "s",
+          if (identical(le$handling, "mask")) sprintf(", %d left out of the fit", nm) else ", kept in the fit",
+          if (fb) " (within-curve check: small fit group)" else "")
+}
+
 # Parameters tab: the stored terms plus a plain-language meaning for the noise
 # terms (curveR >= 0.6.0 stores sigma_add and cv instead of sigma_resid /
 # sigma_obs under the additive + proportional noise model).
@@ -130,7 +179,7 @@ SC_HOOK_STYLE <- list(label = "Standard (masked: hook)", color = "#E66101",
 # One-line caption: the fit's noise model and the response adjustment
 # (offset c added because some responses were <= 0; blank value subtracted).
 # NULL/zero-row `resp` (older fits) gives the constant-noise caption.
-.sc_response_caption <- function(resp) {
+.sc_response_caption <- function(resp, le = NULL) {
   nm  <- if (!is.null(resp) && nrow(resp)) as.character(resp$noise_model[1]) else "constant"
   off <- if (!is.null(resp) && nrow(resp)) suppressWarnings(as.numeric(resp$response_offset[1])) else 0
   bv  <- if (!is.null(resp) && nrow(resp)) suppressWarnings(as.numeric(resp$blank_value[1])) else 0
@@ -142,6 +191,8 @@ SC_HOOK_STYLE <- list(label = "Standard (masked: hook)", color = "#E66101",
   else                            parts <- c(parts, "no response offset")
   hk <- .sc_hook_caption(resp)
   if (!is.null(hk)) parts <- c(parts, hk)
+  lc <- .sc_low_end_caption(le)
+  if (!is.null(lc)) parts <- c(parts, lc)
   paste(parts, collapse = " · ")
 }
 
@@ -714,6 +765,14 @@ stdCurveViewServer <- function(id, pool, scope = NULL,
         if (any(sp$hook))
           sp$hover[sp$hook] <- paste0(sp$hover[sp$hook],
             " \u2014 MASKED AUTOMATICALLY: hook (prozone); set Hook handling to none and recompute to keep it")
+        # Low-end outliers (i-spi-compute >= 1.6.0): flagged wells get a hover
+        # sentence and a ring; wells the rule left out of the fit (exclusion
+        # reason 'low_spike', not masked by hand) get their own trace like the hook.
+        lw <- .sc_low_end_rows(sp, b$low_end)
+        sp$lowflag <- lw$flagged
+        sp$hover[lw$flagged] <- paste0(sp$hover[lw$flagged], lw$hover[lw$flagged])
+        sp$lowm <- (as.character(sp$exclusion_reason) %in% "low_spike") & !sp$masked
+        sp$hook <- sp$hook | sp$lowm   # kept off the verdict/fit traces below
         draw_std <- function(p, d, nm, col) {
           if (!nrow(d)) return(p)
           plotly::add_markers(p, x = d$log10_concentration, y = d$response_model, name = nm,
@@ -732,7 +791,23 @@ stdCurveViewServer <- function(id, pool, scope = NULL,
           p <- draw_std(p, sp[!sp$masked & !sp$hook, , drop = FALSE], "Standard (fit)",    "#1F78B4")
           p <- draw_std(p, sp[ sp$masked, , drop = FALSE], "Standard (masked)", "#B2182B")
         }
-        hk <- sp[sp$hook, , drop = FALSE]
+        lo <- sp[sp$lowflag & !sp$lowm, , drop = FALSE]
+        if (nrow(lo))
+          p <- plotly::add_markers(p, x = lo$log10_concentration, y = lo$response_model,
+                 name = SC_LOW_STYLE$flag_label,
+                 marker = list(color = SC_LOW_STYLE$color, size = 16, symbol = SC_LOW_STYLE$symbol,
+                               line = list(color = SC_LOW_STYLE$color, width = 1.5)),
+                 customdata = paste("std", lo$well, lo$dilution, sep = "|"),
+                 hovertext = lo$hover, hoverinfo = "text")
+        lm <- sp[sp$lowm, , drop = FALSE]
+        if (nrow(lm))
+          p <- plotly::add_markers(p, x = lm$log10_concentration, y = lm$response_model,
+                 name = SC_LOW_STYLE$mask_label,
+                 marker = list(color = SC_LOW_STYLE$color, size = 10, symbol = SC_LOW_STYLE$symbol,
+                               line = list(color = SC_LOW_STYLE$color, width = 1.5)),
+                 customdata = paste("std", lm$well, lm$dilution, sep = "|"),
+                 hovertext = lm$hover, hoverinfo = "text")
+        hk <- sp[sp$hook & !sp$lowm, , drop = FALSE]
         if (nrow(hk))
           p <- plotly::add_markers(p, x = hk$log10_concentration, y = hk$response_model,
                  name = SC_HOOK_STYLE$label,
@@ -1732,7 +1807,7 @@ stdCurveViewServer <- function(id, pool, scope = NULL,
     output$params_table <- DT::renderDT({
       b <- bundle(); p <- b$params; shiny::req(nrow(p) > 0)
       DT::datatable(.sc_params_view(p), rownames = FALSE, options = list(dom = "t"),
-                    caption = .sc_response_caption(b$response))
+                    caption = .sc_response_caption(b$response, b$low_end))
     })
     # The selected curve's identity: experiment, plate (the short name, not the
     # long plateid), antigen, feature, source, method.

@@ -639,6 +639,55 @@ fetch_calib_response_settings <- function(pool, curve_id, method) {
   df
 }
 
+#' Low-end (dilute-end) outlier record of one curve's best fit
+#' (i-spi-compute >= 1.6.0, params.low_end of the curve's fit group).
+#' @return list(handling = "none"|"flag"|"mask"|NA, flags = data.frame(dilution,
+#'   side, z, deviation, method, masked, guard) with one row per flagged well
+#'   level (zero rows when none), not_assessed = reason or NA). handling is NA
+#'   for runs that predate the setting or have no fit.
+fetch_calib_low_end <- function(pool, curve_id, method) {
+  df <- .calib_q(pool, sprintf(
+    "SELECT gp.p -> 'low_end' ->> 'handling'          AS handling,
+            (fl.e ->> 'dilution')::float8            AS dilution,
+            fl.e ->> 'side'                          AS side,
+            (fl.e ->> 'z')::float8                   AS z,
+            (fl.e ->> 'deviation')::float8           AS deviation,
+            fl.e ->> 'method'                        AS method,
+            COALESCE((fl.e ->> 'masked')::boolean, false) AS masked,
+            fl.e ->> 'guard'                         AS guard,
+            na.e ->> 'reason'                        AS not_assessed
+       FROM %s f JOIN %s r ON r.job_id = f.job_id
+       %s
+       LEFT JOIN LATERAL (
+             SELECT e FROM jsonb_array_elements(
+                      CASE WHEN jsonb_typeof(gp.p -> 'low_end' -> 'flags') = 'array'
+                           THEN gp.p -> 'low_end' -> 'flags' ELSE '[]'::jsonb END) e
+              WHERE (e ->> 'curve_id')::numeric = f.curve_id) fl ON TRUE
+       LEFT JOIN LATERAL (
+             SELECT e FROM jsonb_array_elements(
+                      CASE WHEN jsonb_typeof(gp.p -> 'low_end' -> 'not_assessed') = 'array'
+                           THEN gp.p -> 'low_end' -> 'not_assessed' ELSE '[]'::jsonb END) e
+              WHERE (e ->> 'curve_id')::numeric = f.curve_id
+              LIMIT 1) na ON TRUE
+      WHERE f.curve_id = $1 AND f.method = $2 AND f.is_best",
+    .tbl("calib_fit"), .tbl("calib_run"), CALIB_GROUP_PARAMS_JOIN),
+    params = list(curve_id, method))
+  .low_end_from_rows(df)
+}
+
+# Rows of the query above -> the list fetch_calib_low_end() documents. Pure, so
+# it is tested without a database.
+.low_end_from_rows <- function(df) {
+  empty <- data.frame(dilution = numeric(0), side = character(0), z = numeric(0),
+                      deviation = numeric(0), method = character(0),
+                      masked = logical(0), guard = character(0), stringsAsFactors = FALSE)
+  if (is.null(df) || !nrow(df)) return(list(handling = NA_character_, flags = empty, not_assessed = NA_character_))
+  h <- as.character(df$handling[1]); if (!length(h) || is.na(h) || !nzchar(h)) h <- NA_character_
+  fl <- df[is.finite(df$dilution), c("dilution", "side", "z", "deviation", "method", "masked", "guard"), drop = FALSE]
+  na <- as.character(df$not_assessed[1]); if (!length(na) || is.na(na) || !nzchar(na)) na <- NA_character_
+  list(handling = h, flags = if (nrow(fl)) fl else empty, not_assessed = na)
+}
+
 #' LATERAL join giving gp.p = the run params that apply to curve f.curve_id:
 #' its fit-group record in r.params.groups (i-spi-compute >= 1.4.1), else the
 #' run's top-level params. Needs calib_fit aliased f and calib_run aliased r.
@@ -678,6 +727,9 @@ fetch_calib_bundle <- function(pool, curve_id, method) {
     loo         = fetch_calib_loo(pool, curve_id, method),
     # noise model + response offset/blank value (a missing key never blocks the view)
     response    = tryCatch(fetch_calib_response_settings(pool, curve_id, method),
+                           error = function(e) NULL),
+    # low-end outlier record (i-spi-compute >= 1.6.0); NULL never blocks the view
+    low_end     = tryCatch(fetch_calib_low_end(pool, curve_id, method),
                            error = function(e) NULL)
   )
 }
