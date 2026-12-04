@@ -5,6 +5,28 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
+## v1.6.0 — Low-end calibrator outliers
+
+### Added
+- **Low-end calibrator outliers are flagged on the curve plot.** A single calibrator
+  well at one of the most dilute levels that sits far from the same dilution on the
+  other plates of the fit group (a spike or a dip) gets a purple open diamond; hover
+  shows its size and the setting that controls it. The Parameters caption reports
+  "Low-end handling: flag, N dilute-end wells flagged, kept in the fit" (or "left out of
+  the fit", "no outlier", "not assessed"). Runs from before i-spi-compute 1.6.0 show
+  nothing new.
+- **Setting `low_end_handling`** (none / flag / mask; default flag) with six companion
+  settings (threshold, minimum SD, levels examined, sides, cap, minimum plates) in the
+  settings editor, at every scope. Flag changes no fit; mask leaves the flagged wells
+  out of the fit (`exclusion_reason = 'low_spike'`, own symbol on the plot). Help note
+  "Low-end calibrator outliers" and glossary entry "Low-end outlier".
+- **Two fit-diagnostics findings:** `low-end-spike` (info; warning when 25% or more of a
+  unit's curves carry one; per-well table in the report) and `low-end-not-assessed`.
+
+### Requires
+- i-spi-compute 1.6.1 (worker keeps the per-group record; 1.6.0 stored it at the top
+  level only) with migration 015 applied. Flags appear after a recompute.
+
 ## v1.5.2 — Layout templates inherit the fit settings
 
 ### Changed

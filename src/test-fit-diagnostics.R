@@ -683,3 +683,36 @@ test_that("the tab panel names the weak features and links to the note; nothing 
   abv <- ws; abv$verdict <- "samples above standard"; abv$weak <- 0L
   expect_match(as.character(fit_diag_weak_standard_panel(abv)), "Samples above the standard", fixed = TRUE)
 })
+
+# ---- low-end (dilute-end) calibrator outliers (i-spi-compute 1.6.0; curveRcore 0.12.0) ----
+low_run <- function(flag_ids, handling = "flag", na_ids = NULL, masked = FALSE) {
+  l <- list(handling = handling, low_end_sd = 4, low_end_min_sd = 0.03, low_end_levels = 3, low_end_min_plates = 6,
+            rule_version = "1", n_curves = 10, n_assessed = 10 - length(na_ids))
+  if (length(flag_ids)) l$flags <- data.frame(curve_id = flag_ids, dilution = 1e5, rank_dilute = 1L,
+    side = rep(c("high", "low"), length.out = length(flag_ids)), z = 6, deviation = 0.4,
+    method = "cross_plate", masked = masked, guard = "none")
+  if (length(na_ids)) l$not_assessed <- data.frame(curve_id = na_ids, reason = "fewer than 3 levels with enough plates")
+  as.character(jsonlite::toJSON(list(noise_model = "constant", low_end = l), auto_unbox = TRUE))
+}
+unit10 <- function(rep) Filter(function(i) i$n_plates == 10L, rep$units)[[1]]
+
+test_that("low-end findings: info for a few, warning at a quarter, not-assessed, silent otherwise", {
+  d <- mk_data(); d$run <- data.frame(job_id = c("J3", "J1"), params = c(low_run(c(2, 4)), low_run(NULL)))
+  rep <- fit_diag_build(d); u <- unit10(rep); f <- rep$findings[rep$findings$unit == u$unit, ]
+  s <- f[f$finding == "low-end-spike", ]
+  expect_equal(nrow(s), 1L); expect_identical(s$severity, "info")
+  expect_match(s$message, "^2 dilute-end standard well\\(s\\) on 2 of 10 curves \\(20%\\)")
+  expect_match(s$message, "kept in the fit"); expect_match(s$evidence, "low_end_sd=4")
+  expect_equal(nrow(u$tables$low_end), 2L)
+  expect_identical(u$low_end_handling, "flag")
+  d$run <- data.frame(job_id = c("J3", "J1"), params = c(low_run(c(1, 2, 3), "mask", masked = TRUE), low_run(NULL)))
+  s <- fit_diag_build(d)$findings; s <- s[s$finding == "low-end-spike" & grepl("30%", s$message), ]
+  expect_equal(nrow(s), 1L); expect_identical(s$severity, "warn"); expect_match(s$message, "left out of the fit")
+  d$run <- data.frame(job_id = c("J3", "J1"), params = c(low_run(NULL, na_ids = c(8, 9)), low_run(NULL)))
+  n <- fit_diag_build(d)$findings; n <- n[n$finding == "low-end-not-assessed", ]
+  expect_equal(nrow(n), 1L); expect_match(n$message, "^2 curve\\(s\\) could not be checked")
+  for (pj in list(low_run(NULL), low_run(c(2), "none"), "{\"noise_model\":\"constant\"}")) {
+    d$run <- data.frame(job_id = c("J3", "J1"), params = c(pj, pj))
+    expect_false(any(c("low-end-spike", "low-end-not-assessed") %in% fit_diag_build(d)$findings$finding))
+  }
+})
