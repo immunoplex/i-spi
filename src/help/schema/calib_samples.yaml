@@ -1,4 +1,4 @@
-# Source: i-spi-compute/db/calib_schema_v1.sql + migrations 003 (agroup) and
+# Source: i-spi-compute/db/calib_schema_v1.sql + migrations 003 (agroup), 017 (posterior columns) and
 # 008 (out-of-range columns) -- authoritative DDL, not a live DB query;
 # regenerate via dev/data_tab_schema_report.sql if this drifts.
 columns:
@@ -31,6 +31,18 @@ columns:
   - {name: p_below_cutoff, type: "double precision", description: "P(final concentration < decision_cutoff); NULL if no cutoff", fk: ""}
   - {name: frac_draws_below_a, type: "double precision", description: "Share of draws beyond the low-concentration asymptote", fk: ""}
   - {name: frac_draws_above_d, type: "double precision", description: "Share of draws beyond the high-concentration asymptote", fk: ""}
+  - {name: post_mean, type: "double precision", description: "Posterior mean concentration under the stated prior (natural scale, dilution-corrected); NULL when no prior-based value is given (migration 017)", fk: ""}
+  - {name: post_mean_below_lloq, type: "double precision", description: "Posterior mean over the part of the posterior below the LLOQ (natural scale, dilution-corrected) (migration 017)", fk: ""}
+  - {name: post_q_lo, type: "double precision", description: "2.5% point of the posterior (dilution-corrected); 0 when the lower point is exactly zero (migration 017)", fk: ""}
+  - {name: post_q_med, type: "double precision", description: "Posterior median (dilution-corrected) (migration 017)", fk: ""}
+  - {name: post_q_hi, type: "double precision", description: "97.5% point of the posterior (dilution-corrected); NULL when the posterior runs into the top of the grid (migration 017)", fk: ""}
+  - {name: post_p_below_lloq, type: "double precision", description: "Posterior probability that the concentration lies below the LLOQ (migration 017)", fk: ""}
+  - {name: post_status, type: text, description: "ok / no_data / above_standards (signal above the standards: no prior-based value) / no_lloq (the fit group has no LLOQ, so no grid) (migration 017)", fk: ""}
+  - {name: prior_source, type: text, description: "fitted (on this fit group) / stored (borrowed from a stored record) / default (wide default prior, for a group with fewer than 20 samples and no record) / none (migration 017)", fk: ""}
+  - {name: prior_location, type: "double precision", description: "Mean of log10 dilution-corrected concentration in the lognormal part of the prior (migration 017)", fk: ""}
+  - {name: prior_sd, type: "double precision", description: "SD (log10) of the lognormal part of the prior; the fitted value is limited to 0.1 to 3, and 3 means the group's samples do not support a narrower assumption (migration 017)", fk: ""}
+  - {name: prior_zero_prob, type: "double precision", description: "Probability of exactly zero assumed in the prior (fixed, 0.05 by default) (migration 017)", fk: ""}
+  - {name: noise_factor, type: "double precision", description: "Factor (1 to 4) by which the sample noise was multiplied, estimated from the group's samples (migration 017)", fk: ""}
 indexes:
   - {name: calib_samples_pkey, column: curve_id, type: btree}
   - {name: calib_samples_pkey, column: method, type: btree}

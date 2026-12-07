@@ -5,6 +5,31 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
+## v1.7.0 — Prior-based estimates: settings, fetch and bundles (first step)
+
+Needs i-spi-compute 1.8.1 (curveRcore 0.14.1, curveRbayes 0.9.2) with migration 017 for
+the new columns; without it the app behaves as before. Nothing is drawn yet: the display
+of the estimates and of the pattern cards follows in later releases (design:
+`dev/DESIGN_frontend_posterior_and_pattern_cards_2026-12-07.md`).
+
+### Added
+- **Settings.** `posterior_estimates` (none / on; default none), `posterior_zero_prob`,
+  `posterior_min_samples`, `group_scale_rule` and `group_scale_max_plates` appear in the
+  settings editor (they are database rows) and now have help notes (info icon), and are
+  listed with the fit settings in the Fit diagnostics report.
+- **Compute fits** has a *Prior-based estimates* choice for the Bayesian engine
+  (*Use settings*, *None*, *On*); *Use settings* sends nothing and lets the cascade decide.
+- **Data layer.** The twelve prior-based columns of `calib_samples` (`post_mean`,
+  `post_mean_below_lloq`, `post_q_lo`, `post_q_med`, `post_q_hi`, `post_p_below_lloq`,
+  `post_status`, `prior_source`, `prior_location`, `prior_sd`, `prior_zero_prob`,
+  `noise_factor`) are fetched with the other sample columns when the table has them and
+  appear in the Back-calculated samples table and its downloads. They are documented in the
+  column dictionary.
+
+### Changed
+- **Data bundles** (RData, JSON, Excel) are format `ispi-data-bundle/3`. The new columns and
+  settings are included; the format number changed so readers can tell.
+
 ## v1.6.0 — Low-end calibrator outliers
 
 ### Added
