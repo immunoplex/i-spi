@@ -39,3 +39,7 @@ i-spi-add-fcuploader.Rproj
 src/phase4_timing_summary (1).md
 dev/for_scot.zip
 /dev
+
+# local release/tag helper scripts (not committed)
+release*.sh
+tag*.sh
