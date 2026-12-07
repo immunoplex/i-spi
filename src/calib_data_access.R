@@ -127,10 +127,17 @@ LEGACY_OPTIONAL_TABLES <- c("xmap_dilution_analysis", "xmap_dilution_parameters"
 # make .calib_q() fail and silently return an empty frame (no samples at all on
 # the Standard Curve tab), so the app keeps working against an unmigrated
 # database. Looked up once per session; restart the app after migrating.
+# The prior-based posterior columns arrive with i-spi-compute migration 017
+# (curveRcore calib_schema 0.8.0) and are handled the same way.
+CALIB_SAMPLES_POSTERIOR_COLS <- c("post_mean", "post_mean_below_lloq", "post_q_lo",
+                                  "post_q_med", "post_q_hi", "post_p_below_lloq",
+                                  "post_status", "prior_source", "prior_location",
+                                  "prior_sd", "prior_zero_prob", "noise_factor")
 CALIB_SAMPLES_OOR_COLS <- c("pcov_gate_class", "censor_class", "censor_type",
                             "censor_lower", "censor_upper", "conc_q_lo", "conc_q_med",
                             "conc_q_hi", "p_below_lloq", "p_above_uloq",
-                            "p_below_cutoff", "frac_draws_below_a", "frac_draws_above_d")
+                            "p_below_cutoff", "frac_draws_below_a", "frac_draws_above_d",
+                            CALIB_SAMPLES_POSTERIOR_COLS)
 .calib_samples_oor_cols <- local({
   cache <- NULL
   function(pool) {

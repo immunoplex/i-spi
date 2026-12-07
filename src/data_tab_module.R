@@ -664,7 +664,7 @@ dataTabServer <- function(input, output, session, conn, scope, reload_trigger,
           description = vapply(names(tables), function(t) table_doc(t)$what, character(1)),
           stringsAsFactors = FALSE)
         list(
-          format       = "ispi-data-bundle/2",
+          format       = "ispi-data-bundle/3",
           study        = s$study,
           experiment   = s$experiment,
           project_id   = s$project_id,

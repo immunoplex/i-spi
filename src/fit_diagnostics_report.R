@@ -81,7 +81,9 @@ FD_SETTINGS <- c("is_log_response", "is_log_independent", "model_form_list", "ap
                  "bayes_single_plate", "pcov_threshold", "include_measurement_error",
                  "noise_model", "hook_handling", "hook_mask_sd", "hook_mask_max_levels",
                  "low_end_handling", "low_end_sd", "low_end_min_sd", "low_end_levels",
-                 "low_end_sides", "low_end_max_per_curve", "low_end_min_plates")
+                 "low_end_sides", "low_end_max_per_curve", "low_end_min_plates",
+                 "group_scale_rule", "group_scale_max_plates",
+                 "posterior_estimates", "posterior_zero_prob", "posterior_min_samples")
 
 # Assay type of the experiment, from the header's own record of what the response
 # value MEANS ('absorbance' = ELISA, 'mfi' = bead arrays). Same rule as

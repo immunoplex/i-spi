@@ -55,6 +55,19 @@ noise_model_param <- function(choice) {
   if (choice %in% c("constant", "add_prop")) choice else NULL
 }
 
+# Compute-fits "Prior-based estimates" choices (i-spi-compute >= 1.8.0, Bayesian
+# engine only). "settings" = use the settings cascade (posterior_estimates,
+# default none); the others override it for one job.
+POSTERIOR_ESTIMATES_CHOICES <- c("Use settings (per antigen)" = "settings",
+                                 "None"                       = "none",
+                                 "On"                         = "on")
+# Job parameter for a Compute-fits choice: NULL (send nothing) for "settings"
+# or anything unrecognised, else the worker's value.
+posterior_estimates_param <- function(choice) {
+  choice <- if (is.null(choice) || !length(choice)) "" else as.character(choice[1])
+  if (choice %in% c("none", "on")) choice else NULL
+}
+
 # Compute-fits "Hook handling" choices (i-spi-compute >= 1.4.0). "settings" =
 # use the settings cascade (hook_handling; mask for new studies, the earlier
 # behaviour for studies that already had fits); the others override it for
@@ -104,6 +117,16 @@ stdCurveCalcUI <- function(id) {
           help_icon("settings.hook_handling", ns),
           shiny::tags$span(style = "font-size:11px;color:#787878;",
             " mask leaves standards past the curve's peak out of the fit.")),
+        shiny::conditionalPanel(
+          condition = sprintf("input['%s'] == 'bayesian'", ns("fit_engine")),
+          # Prior-based interval and probability for every sample (Bayesian only).
+          # "settings" sends nothing, so the settings cascade decides per antigen.
+          shiny::tags$div(
+            shiny::selectInput(ns("posterior_estimates"), "Prior-based estimates",
+              choices = POSTERIOR_ESTIMATES_CHOICES, selected = "settings"),
+            help_icon("settings.posterior_estimates", ns),
+            shiny::tags$span(style = "font-size:11px;color:#787878;",
+              " adds an interval and a probability below the LLOQ beside the usual estimate."))),
         shiny::conditionalPanel(
           condition = sprintf("input['%s'] == 'bayesian'", ns("fit_engine")),
           shiny::tags$div(
@@ -484,6 +507,8 @@ stdCurveCalcServer <- function(id, pool, api = function() compute_api_client(), 
         # Measurement-error switch (string form the worker parses). Default TRUE.
         params$include_measurement_error <-
           if (isFALSE(input$include_meas_err)) "false" else "true"
+        pe <- posterior_estimates_param(input$posterior_estimates)
+        if (!is.null(pe)) params$posterior_estimates <- pe
       }
       nm <- noise_model_param(input$noise_model)
       if (!is.null(nm)) params$noise_model <- nm
