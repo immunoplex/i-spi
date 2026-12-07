@@ -1,0 +1,76 @@
+id: L6
+title: Standards or samples read below the blank
+end: lower
+guide_section: Section 5, pattern L6
+summary: Standards or samples give less signal than the blank
+first_checks:
+- |-
+  The raw signal of those wells is still positive and close to the blank, and becomes negative only after subtraction
+- |-
+  The same antigen shows a blank above the samples on several plates
+signature: |-
+  The lowest standard (22% of bead-array curves) or the lowest samples give less signal than the blank. After subtraction of the blank, some values are zero or negative and are lost when logarithms are taken.
+detector:
+  fn: detect_L6
+  assess: auto
+  needs:
+  - standards
+  - blanks
+  - settings
+  not_assessed_when: No blank wells.
+  existing_findings: []
+  thresholds:
+  - name: lowest_vs_blank
+    source: guide Section 5, pattern L6
+    value: 1
+    label: |-
+      Lowest standard or sample below the blank signal (ratio below 1)
+    status: accepted by owner (guide value)
+rows:
+  in_brief: |-
+    The lowest standards or samples give less signal than the blank. Do not subtract the blank, and check that the diluents match.
+  seen:
+  - |-
+    The lowest standard (22% of bead-array curves) or the lowest samples give less signal than the blank. After subtraction of the blank, some values are zero or negative and are lost when logarithms are taken.
+  mechanisms:
+  - text: |-
+      Subtraction of the blank: **shown** to remove the lower tail and to discard negative values on a logarithmic scale (Sanz et al. 2017; Breen et al. 2015; for the instrument's own subtraction at the level of single beads, and not for blank wells, Jacobson et al. 2006)
+    labels:
+    - Shown
+    refs:
+    - Sanz et al. 2017
+    - Breen et al. 2015
+    - Jacobson et al. 2006
+  - text: |-
+      A blank that lies above the lowest standard and above the low samples, because the matrix blocks signal or does not match: **supported** (Breen et al. 2015; the explanation is the authors' belief)
+    labels:
+    - Supported
+    refs:
+    - Breen et al. 2015
+  - text: |-
+      A contaminated blank: **shown** in simulation (Sanz et al. 2017)
+    labels:
+    - Shown
+    refs:
+    - Sanz et al. 2017
+  distinguish:
+  - |-
+    The raw signal of those wells is still positive and close to the blank, and becomes negative only after subtraction
+  - |-
+    The same antigen shows a blank above the samples on several plates
+  ispi_shows: |-
+    By default the blank is not subtracted, so the values remain positive. Frequentist fits whose standards lie below the blank lose their floor in 44% of cases
+  response:
+  - Keep blank handling at "ignored"
+  - |-
+    Check that the blank, the standards and the samples share one diluent
+  - |-
+    Do not include the blank in the fit unless it is a verified, clean calibrator (Findlay and Dillard 2007)
+  plain_cells:
+  - seen
+references:
+- text: Sanz et al. 2017
+- text: Breen et al. 2015
+- text: Jacobson et al. 2006
+- text: Findlay and Dillard 2007
+  help_id: data.results.weak_standard.lit.findlay_dillard_2007

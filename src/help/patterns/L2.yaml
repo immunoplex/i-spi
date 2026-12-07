@@ -1,0 +1,108 @@
+id: L2
+title: Isolated spike
+end: lower
+guide_section: Section 5, pattern L2
+summary: |-
+  One dilute well lies far above its expected place when the plates are compared
+first_checks:
+- 'Check the other plates: a spike is not reproduced there'
+- |-
+  Does the odd well follow a well of high signal in the order of reading? That suggests carry-over
+signature: |-
+  One well, at one of the three most dilute levels, gives far more signal than the same dilution gives on the other plates (a median of 1.56 times, and a 95th percentile of 6 times, in projects 17 and 50). Its neighbours agree with one another. The curve bends toward the well.
+detector:
+  fn: detect_L2
+  assess: auto
+  needs:
+  - standards
+  - other_plates
+  - settings
+  - run_params
+  not_assessed_when: |-
+    Low-end handling is none; fewer than low_end_min_plates plates share the dilution series; fewer than three levels have enough plates.
+  existing_findings:
+  - low-end-spike
+  - low-end-not-assessed
+  thresholds:
+  - name: low_end_sd
+    source: setting low_end_sd
+    value: 4
+    label: |-
+      Robust standard deviations from the other plates that flag a dilute well
+  - name: low_end_min_sd
+    source: setting low_end_min_sd
+    value: 0.03
+    label: Floor on the noise standard deviation (log10)
+  - name: low_end_levels
+    source: setting low_end_levels
+    value: 3
+    label: Number of most dilute levels examined
+  - name: low_end_min_plates
+    source: setting low_end_min_plates
+    value: 6
+    label: |-
+      Plates sharing the dilution series that the cross-plate reference needs
+  - name: warn_share
+    source: code .fd_unit literal (not in FD_THRESH)
+    value: 0.25
+    label: |-
+      Share of the fit unit's curves with a flagged well that makes the finding a warning
+rows:
+  in_brief: |-
+    One well is far too high at the dilute end, most probably through carry-over of beads (bead arrays only) or a pipetting slip. Flag it; mask it by rule only if the study uses masking; put duplicates at the dilute levels next time.
+  seen:
+  - |-
+    One well, at one of the three most dilute levels, gives far more signal than the same dilution gives on the other plates (a median of 1.56 times, and a 95th percentile of 6 times, in projects 17 and 50). Its neighbours agree with one another. The curve bends toward the well.
+  mechanisms:
+  - text: |-
+      Carry-over of beads from a well of high signal, which applies to bead arrays only (a consensus guide to the validation of ELISA calls carry-over not applicable to an ELISA: Andreasson et al. 2015; **supported**): **shown** for bead counts in empty wells, some of which held 24 to 114 beads (Hanley 2007); the effect on the signal is the author's deduction and is therefore **supported**
+    labels:
+    - Supported
+    - Shown
+    refs:
+    - Andreasson et al. 2015
+    - Hanley 2007
+  - text: |-
+      A small-volume pipetting error or double inoculation: **shown** in a bench test at 3 microlitres (Hanley 2007), though not within an assay
+    labels:
+    - Shown
+    refs:
+    - Hanley 2007
+  - text: |-
+      Bead artefacts and aggregation, or a spike in background: **hypothesis** (Hanley 2008 saw no evidence)
+    labels:
+    - Hypothesis
+    refs:
+    - Hanley 2008
+  - text: |-
+      A low bead count is not the usual cause: flagged wells had a median of 67 beads against 80 for the others (**shown**, I-SPI data)
+    labels:
+    - Shown
+    refs: []
+  distinguish:
+  - 'Check the other plates: a spike is not reproduced there'
+  - |-
+    Does the odd well follow a well of high signal in the order of reading? That suggests carry-over
+  - |-
+    Does the same well read high for other antigens (an event in the well) or only for this one?
+  - |-
+    Is it the same dilution level on several plates (a dilution error) or a different level each time?
+  ispi_shows: |-
+    An open purple diamond on the curve plot (flagged or masked), the size of the deviation when the cursor rests on it, and a "low-end spike" finding in the fit diagnostics when 25% or more of the curves of a fit unit are flagged
+  response:
+  - |-
+    Keep the setting at "flag" and review the wells; use "mask" for studies in which flagged wells are frequent
+  - |-
+    Do not delete a well by hand unless there is an assignable cause
+  - |-
+    A fit that gives outlying wells less weight is an alternative to masking (Step 6)
+  - |-
+    In the next run, put duplicates at the three most dilute levels and a blank well after the top standard (Section 6)
+  plain_cells:
+  - seen
+references:
+- text: Andreasson et al. 2015
+- text: Hanley 2007
+- text: Hanley 2008
+- text: 'I-SPI help: Low-end outlier'
+  help_id: glossary.low_end_outlier

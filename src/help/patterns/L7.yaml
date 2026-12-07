@@ -1,0 +1,46 @@
+id: L7
+title: No blank wells
+end: lower
+guide_section: Section 5, pattern L7
+summary: There are no blank wells
+first_checks:
+- Record the fact
+- Add at least two blank wells to each plate next time
+signature: |-
+  The plate has no blank wells (18% of bead-array curves; 36% of the curves in projects 17 and 50).
+detector:
+  fn: detect_L7
+  assess: auto
+  needs:
+  - blanks
+  existing_findings: []
+  thresholds: []
+  distinguishable_from_data: false
+  not_assessed_note: |-
+    The guide has no checks; the absence of blank wells is a design choice and not a fault to be explained.
+rows:
+  in_brief: |-
+    There are no blank wells. Record the fact and add at least two blank wells to each plate next time.
+  seen:
+  - |-
+    The plate has no blank wells (18% of bead-array curves; 36% of the curves in projects 17 and 50).
+  mechanisms:
+  - text: 'Plate layout: a design choice and not a fault of measurement'
+    labels:
+    - Convention
+    label_note: assigned by the editor; the guide gives no label
+    refs: []
+  distinguish: []
+  ispi_shows: |-
+    The lowest standard stands in for the blank in the low-end checks. The Bayesian fit does not use blank wells in its likelihood
+  response:
+  - Record the fact
+  - |-
+    Add at least two blank wells to each plate next time; where they exist, their standard deviation is about 1 MFI unit, so they are inexpensive and informative about the level of the floor
+  - |-
+    Do not infer the level of the floor from the blank wells of other plates without checking
+  plain_cells:
+  - seen
+references:
+- text: 'I-SPI help: Blank wells'
+  help_id: glossary.blank_wells

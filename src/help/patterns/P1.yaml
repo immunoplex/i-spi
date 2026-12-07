@@ -1,0 +1,127 @@
+id: P1
+title: Shared high ceiling (saturation)
+end: upper
+guide_section: Section 5, pattern P1
+summary: |-
+  The standards and the strongest samples flatten at the same high signal
+first_checks:
+- |-
+  The same ceiling for every analyte on the instrument points to the reader
+- |-
+  A ceiling that moves with the dilution or the lot of the detection reagent points to the reagent
+signature: |-
+  The top standards and the strongest samples flatten at about the same high signal. On bead arrays this is usually near the top of the instrument's range: for 90% of bead-array curves in the database the highest signal on the plate is at most about 30,500 MFI (shown, I-SPI data). The standard is strong relative to the blank, and the plate maximum is less than 10 times the top of the standard.
+detector:
+  fn: detect_P1
+  assess: partial
+  needs:
+  - standards
+  - samples
+  - params
+  - diagnostics
+  - header
+  not_assessed_when: |-
+    Platform is flow or ECL (not judged), the plate has no samples, or no blank and no lowest standard exist to scale against.
+  existing_findings: []
+  thresholds:
+  - name: headroom_max
+    source: FD_WEAK_THRESH$bead_array$headroom
+    value: 10
+    label: |-
+      Plate maximum below this multiple of the top standard (the P1 versus P2 split uses p1_headroom_max)
+  - name: strong_standard_min
+    source: FD_WEAK_THRESH$bead_array$weak
+    value: 10
+    label: |-
+      Top standard at least this multiple of the blank (the weak-standard finding is not raised)
+  - name: plate_max_typical
+    source: guide Section 5, pattern P1
+    value: 30500
+    label: |-
+      Highest signal on 90% of bead-array curves, in MFI (reference value, not a rule)
+  - name: p1_headroom_max
+    source: convention
+    value: 1.5
+    label: |-
+      Plate maximum no more than this multiple of the top standard, with flat top levels: P1 (otherwise P2); Convention
+    status: accepted by owner
+  - name: flat_log10
+    source: FD_THRESH$hook_drop_log10
+    value: 0.05
+    label: |-
+      Top two included standard levels within this many log10: flat; Convention
+    status: accepted by owner
+  distinguishable_from_data: false
+  not_assessed_note: |-
+    The checks that separate the reader, the reagent and the bead (other analytes, reagent dilution, coating dose) need the bench; I-SPI reports the pattern but not the mechanism.
+rows:
+  in_brief: |-
+    The standards and the strongest samples flatten at the same high signal. The assay is at its limit and not the standard; dilute the samples and re-assay them.
+  seen:
+  - |-
+    The top standards and the strongest samples flatten at about the same high signal. On bead arrays this is usually near the top of the instrument's range: for 90% of bead-array curves in the database the highest signal on the plate is at most about 30,500 MFI (**shown**, I-SPI data). The standard is strong relative to the blank, and the plate maximum is less than 10 times the top of the standard.
+  mechanisms:
+  - text: |-
+      The antigen on the beads is used up: **supported** (Brown et al. 2012 state that antigen binding sites become limiting when saturating quantities of plasma IgG are used, in a subclass assay with HIV antigens. McAlister et al. 2021 and McAlister 2023 chose the coating dose as the lowest dose beyond which the signal at the middle of the curve no longer rose, and their standards plateau at about 28,000 to 32,000 MFI (values read from figures); the papers give no cause for the plateau, so that attributing it to saturation of the bead is an inference)
+    labels:
+    - Supported
+    refs:
+    - Brown et al. 2012
+    - McAlister et al. 2021
+    - McAlister 2023
+  - text: |-
+      The reader reaches its maximum: **supported** (van Gageldonk et al. 2008 diluted their reference sera "up to the maximum MFI signal of the Bio-Plex". McAlister 2023 states no instrument maximum for its plateau, so that a ceiling of about 30,000 MFI cannot be attributed to the reader without another source)
+    labels:
+    - Supported
+    refs:
+    - van Gageldonk et al. 2008
+    - McAlister 2023
+  - text: |-
+      Too little detection reagent sets the ceiling: **hypothesis**. McAlister 2023 titrated each new lot of reagent so that its signal matched that of the old lot, which shows that the reagent affects the level of the signal and not that it sets the ceiling
+    labels:
+    - Hypothesis
+    refs:
+    - McAlister 2023
+  - text: |-
+      Binding of antibody to antigen reaches equilibrium, at a maximum set by affinity and by the washes: **hypothesis**. Plikaytis et al. (1994) and Tu and Bennett (2017) show that differences in the binding characteristics of antibodies change the shape of dilution curves, which is related but is not this mechanism
+    labels:
+    - Hypothesis
+    refs:
+    - Plikaytis et al. 1994
+    - Tu and Bennett 2017
+  distinguish:
+  - |-
+    The same ceiling for every analyte on the instrument points to the reader
+  - |-
+    A ceiling that moves with the dilution or the lot of the detection reagent points to the reagent
+  - |-
+    A ceiling that moves with the coating dose points to the capacity of the bead
+  - |-
+    In a bead assay for antibodies to malaria antigens, the standard curves of six purified classes of antibody, each captured on its own bead, level off at about 25,000 to 32,000 MFI, with no fall at the top in the examples shown (Vidal et al. 2018, Figure 1; values read from the figure and approximate; **shown** for that assay). The authors give no cause for the plateau and did not look for a shared ceiling, so that it is consistent with a ceiling of the reader but does not show one (**hypothesis**)
+  ispi_shows: |-
+    No finding of its own. The weak-standard finding is not raised, and the strongest samples fall in the classes "above the ULOQ" or "saturated"
+  response:
+  - |-
+    Samples above the ULOQ are genuinely high: do not extrapolate beyond the curve
+  - |-
+    Re-assay them at a higher dilution so that they fall within the measuring range, the approach that guideline EP34 describes for specimens above the upper limit (preview only)
+  - |-
+    Until then, report them as above the ULOQ (censored, with a lower bound)
+  - |-
+    For future runs, check the titration of the reagent and the coating dose if the ceiling is lower than expected
+  plain_cells:
+  - seen
+references:
+- text: Brown et al. 2012
+  help_id: data.results.weak_standard.lit.brown_2012
+- text: McAlister et al. 2021
+  help_id: data.results.weak_standard.lit.mcalister_2021
+- text: McAlister 2023
+  help_id: data.results.weak_standard.lit.mcalister_thesis_2023
+- text: van Gageldonk et al. 2008
+  help_id: data.results.weak_standard.lit.vangageldonk_2008
+- text: Plikaytis et al. 1994
+  help_id: data.results.weak_standard.lit.plikaytis_1994
+- text: Tu and Bennett 2017
+  help_id: data.results.weak_standard.lit.tu_bennett_2017
+- text: Vidal et al. 2018

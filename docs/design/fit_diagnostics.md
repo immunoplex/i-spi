@@ -168,3 +168,22 @@ true: recompute); PTgen_Fc2A_1-38 (experiment-level false override remains).
 - Reads seven tables per build, so it is built on demand, not on tab open.
 - Not exercised in a live browser during development beyond the deployed
   reports users pasted back.
+
+## 8. Pattern engine
+
+`src/pattern_engine.R` decides, for each fit unit and curve, which of the 19 frozen pattern cards apply (P1 to P9 upper end, L1 to L10 lower end). It is pure R (no database, no Shiny) and works on the same frames as `.fd_unit`, reusing its helpers.
+
+- **Cards:** `src/help/patterns/<id>.yaml`, one per pattern, with the detector block (`fn`, `assess`, `needs`, thresholds). The map of every finding id to its cards, with a short message of at most 120 characters for the shorter report, is `src/help/patterns/finding_map.yaml` (not a card).
+- **Spec and rules:** `dev/curve_ends_guides/cards_tools/CARD_DETECTOR_MAP.md` (what each detector does, its levels and thresholds, what is not implemented). Accepted cut-offs are in `PATTERN_THRESH`; numbers that already exist in `FD_THRESH` or `FD_WEAK_THRESH` are taken from there by reference.
+- **Levels:** detected, indicated (part of the signature), not_detected (assessed, absent), not_assessed (data missing; the reason and the missing data are given). L1 is derived from L2 to L10 and is never reported as a finding.
+- **Use:** `ctxs <- pattern_ctx_all(d, extra)`; `df <- pattern_evaluate(ctxs)`; `pattern_summary(df)`.
+
+How to add or change a detector:
+
+1. Edit the card's `detector` block in the YAML (thresholds, `needs`, `not_assessed_when`); the generator keeps it. Run `python dev/curve_ends_guides/cards_tools/roundtrip_check.py` (19 of 19) and `test-pattern-cards.R`.
+2. Add a threshold to `PATTERN_THRESH` with its source, label and status; reuse the existing constant when one exists.
+3. Write or change `detect_<id>(ctx, thresh)` returning `list(level, evidence, reason, needs_missing)`; define in the function comment what `detected` and `indicated` mean, and say what is not assessed.
+4. Add to `test-pattern-engine.R` a case that triggers it, one that does not, one with the data missing, and the boundary cases of every threshold (just below, at, just above).
+5. Update `CARD_DETECTOR_MAP.md`. When a new finding id is created in `.fd_unit`, add it to `finding_map.yaml` (the test fails until it is mapped).
+
+Case-log habit, extended to cards: when a new fit-failure pattern turns up, add the rule, the test and a case-log row (section 6) as before, and also say which card it belongs to. If it belongs to none, the ids are frozen, so a new card needs the owner's decision; until then map the finding to the closest existing card with a note.

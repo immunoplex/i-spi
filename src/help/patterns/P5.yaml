@@ -1,0 +1,116 @@
+id: P5
+title: Shallow hook (one or two levels)
+end: upper
+guide_section: Section 5, pattern P5
+summary: The top one or two standards read below the peak
+first_checks:
+- |-
+  A hook that disappears when the standard series starts at a higher dilution points to matrix or competition
+- |-
+  A hook that depends on the coating density points to crowding
+signature: |-
+  The most concentrated one or two standards read more than one noise standard deviation below a more dilute level. Unless handled, the top of the fitted curve is pulled down, the ULOQ is lowered and high samples read low. In the database 38% of bead-array curves and 9% of ELISA curves have a hook (Section 8.1).
+detector:
+  fn: detect_P5
+  assess: auto
+  needs:
+  - standards
+  - params
+  - diagnostics
+  - run_params
+  - settings
+  not_assessed_when: |-
+    Hook handling is none and the curves carry no worker record of the hook (only the drop of the standards themselves is available).
+  existing_findings:
+  - hook-masked
+  - hook-corrector-used
+  thresholds:
+  - name: hook_mask_sd
+    source: setting hook_mask_sd
+    value: 1
+    label: |-
+      Noise standard deviations a top level must lie below a more dilute level
+  - name: hook_drop_log10
+    source: FD_THRESH$hook_drop_log10
+    value: 0.05
+    label: |-
+      Top included level this far below the peak on the log10 scale (used when the worker's own record is absent)
+  - name: levels_max
+    source: guide Section 5, pattern P5
+    value: 2
+    label: One or two top levels affected (three or more is P6)
+    status: accepted by owner (guide value)
+  - name: min_levels_kept
+    source: guide Section 5, pattern P5
+    value: max(5, number of parameters + 1)
+    label: Levels always kept by the masking rule (guard)
+  - name: hook_levels_deep
+    source: guide Section 5, pattern P6
+    value: 3
+    label: Hook depth from which the card is P6
+    status: accepted by owner (guide value)
+  distinguishable_from_data: false
+  not_assessed_note: |-
+    The checks that separate the mechanisms (a higher starting dilution, the coating density) need the bench; I-SPI reports the pattern but not the mechanism.
+rows:
+  in_brief: |-
+    The one or two most concentrated standards read below a more dilute level. Let the I-SPI rule mask them; do not use the prozone correction.
+  seen:
+  - |-
+    The most concentrated one or two standards read more than one noise standard deviation below a more dilute level. Unless handled, the top of the fitted curve is pulled down, the ULOQ is lowered and high samples read low. In the database 38% of bead-array curves and 9% of ELISA curves have a hook (Section 8.1).
+  mechanisms:
+  - text: |-
+      Matrix at high serum concentration: **supported**. The top standard carries much more serum than a sample diluted for the study (for example 1:10 against 1:200). Tu and Bennett (2017) list the high-dose hook among the interferences caused by matrix components, without any treatment of it; that the serum concentration is the cause here is reasoning of the I-SPI team
+    labels:
+    - Supported
+    refs:
+    - Tu and Bennett 2017
+  - text: |-
+      Competition or displacement on the bead: **hypothesis**. It would fit the minor subclasses, but hooks are as common for the feature labelled IgG (72% of curves) and for Total_IgG (59%) as for IgG2 to IgG4 (56% to 67%), and less common for IgG1 (33%; Section 8.6), so that it cannot be the whole explanation
+    labels:
+    - Hypothesis
+    refs: []
+  - text: |-
+      Crowding on the bead, where dense bound antibody hinders the detection reagent: **hypothesis**
+    labels:
+    - Hypothesis
+    refs: []
+  - text: |-
+      Antigen excess in solution: **supported** as a principle, in another assay. Egner et al. (2016) show in a laboratory assay of total IgG4, in which antibody and antigen react in solution, that one signal can be produced by a sample in antibody excess and by a sample in antigen excess, so that one reading is falsely low (7 to 83 times too low in their series). The antigen is fixed on the bead in a bead array, so that this is not the mechanism of a bead assay
+    labels:
+    - Supported
+    refs:
+    - Egner et al. 2016
+  distinguish:
+  - |-
+    A hook that disappears when the standard series starts at a higher dilution points to matrix or competition
+  - |-
+    A hook that depends on the coating density points to crowding
+  ispi_shows: |-
+    With hook handling at "mask", levels masked by the rule are drawn as orange open downward triangles, apart from manual masks, and the fit diagnostics list them; the caption of the curve gives the number of levels masked and the size of the drop
+  response:
+  - |-
+    Let I-SPI mask the clearly affected levels with the hook rule (a threshold of one noise standard deviation, no cap on the number of levels, and guards that always keep the peak and at least the larger of five levels and one more than the number of parameters). Section 8.7 shows that this beat the other ways at every hook depth
+  - |-
+    Avoid the prozone correction. It replaces the responses beyond the peak with artificial values that keep rising, which pushes the upper asymptote to its bound, distorts the slope on data on the natural scale, and on the 1,470 curves of project 17 without a hook gave 939 eligible curves against 979 without it (Section 8.7; **shown**)
+  - |-
+    Avoid blanket masking of the top one or two levels on every curve: it removes good points, lowers the ULOD and moves samples to "saturated" (McAlister 2023 masked plateaued top points routinely, which concerned a plateau and not a hook)
+  - |-
+    A rule from another field qualifies this advice. For the calibrators of pharmacokinetic ligand-binding assays, Azadeh et al. (2018) state that no two consecutive calibrators may be masked (two or more consecutive anchor points may be), that at most 25% of the duplicate calibrators may be masked, and that at least six valid points must remain. This is a **convention** of that field, written for validated pharmacokinetic assays, and it has not been tested on bead arrays here. The rule of I-SPI does not follow it: it masks consecutive top levels when the hook is two or more levels deep, because masking fewer levels than are affected left hooked points in the fit (Section 8.7). The thresholds of this guide are unchanged
+  - Check the samples that lie near the peak signal (pattern P7)
+  - |-
+    For future runs, start the standard series at a higher dilution
+  plain_cells:
+  - seen
+references:
+- text: Tu and Bennett 2017
+  help_id: data.results.weak_standard.lit.tu_bennett_2017
+- text: Egner et al. 2016
+  help_id: data.results.weak_standard.lit.egner_2016
+- text: McAlister 2023
+  help_id: data.results.weak_standard.lit.mcalister_thesis_2023
+- text: Azadeh et al. 2018
+- text: 'I-SPI help: Hook effect'
+  help_id: glossary.hook_effect
+- text: 'I-SPI help: Automatic masking'
+  help_id: glossary.auto_mask

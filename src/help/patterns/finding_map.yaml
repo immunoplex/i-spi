@@ -1,0 +1,154 @@
+# Map of every finding id of src/fit_diagnostics_report.R (created in .fd_unit and
+# fit_diag_build) to the pattern cards it belongs to, with a one-line short message
+# (at most 120 characters) for the shorter report. A finding with no card has an empty
+# `cards` list and a `reason`. `note` explains a looser link. Not a pattern card: the
+# help loader does not read this folder. Test: src/test-pattern-engine.R.
+version: 1
+findings:
+  - id: mixed-models
+    cards: []
+    reason: Settings or model note; the plates of the unit chose different models.
+    short_message: Plates of this fit unit selected different models.
+  - id: setting-overridden
+    cards: []
+    reason: Settings note, not a pattern of the data.
+    short_message: A setting is overridden below the study level for this scope.
+  - id: settings-stale
+    cards: []
+    reason: Settings note; the stored fit does not match the current setting.
+    short_message: The stored fit does not match the current response-scale setting; recompute.
+  - id: sampler-not-converged
+    cards: []
+    reason: Sampler diagnostic.
+    short_message: The Bayesian fit reports it did not converge.
+  - id: sampler-rhat
+    cards: []
+    reason: Sampler diagnostic.
+    short_message: Chains disagree (R-hat above the limit).
+  - id: sampler-ess
+    cards: []
+    reason: Sampler diagnostic.
+    short_message: Effective sample size is below the limit.
+  - id: sampler-divergences
+    cards: []
+    reason: Sampler diagnostic.
+    short_message: "Divergent transitions: the sampler struggled with the posterior."
+  - id: sampler-treedepth
+    cards: []
+    reason: Sampler diagnostic.
+    short_message: The sampler hit the maximum tree depth.
+  - id: sampler-ebfmi
+    cards: []
+    reason: Sampler diagnostic.
+    short_message: "Low E-BFMI: energy transitions are poorly explored."
+  - id: freq-not-converged
+    cards: []
+    reason: Optimizer diagnostic.
+    short_message: The frequentist optimizer did not converge.
+  - id: freq-hessian
+    cards: []
+    reason: Optimizer diagnostic.
+    short_message: Near-singular covariance matrix; standard errors are unreliable.
+  - id: no-sampler-diagnostics
+    cards: []
+    reason: Missing diagnostics table (older run), not a pattern.
+    short_message: No sampler or optimizer diagnostics are stored for this unit.
+  - id: eligibility
+    cards: []
+    reason: A quantification-gate failure can have many causes; the cards that explain a cause (P6, L10) have their own detectors.
+    short_message: Some plates fail the quantification gates for the selected model.
+  - id: fallback
+    cards: []
+    reason: Model-selection note.
+    short_message: No model passed on all plates; the best available model was used as a fallback.
+  - id: heterogeneity-outlier
+    cards: [L8]
+    note: Covers a, c and d together; L8 uses it only for the lower asymptote a.
+    short_message: One or more plates differ sharply from the rest on a curve parameter.
+  - id: heterogeneity-signal-level
+    cards: []
+    reason: Upper-asymptote spread between plates (run or lot differences), no card describes it.
+    short_message: The upper asymptote differs a lot between plates.
+  - id: heterogeneity-inflection
+    cards: []
+    reason: Inflection spread between plates, no card describes it.
+    short_message: The inflection point shifts a lot between plates.
+  - id: weak-plate
+    cards: []
+    reason: Poorly determined parameters have many causes; see the cards of the plate if any fire.
+    short_message: Some plates have poorly determined parameters.
+  - id: population-wide
+    cards: []
+    reason: Hierarchy summary, no card.
+    short_message: Between-plate spread of the upper asymptote is large relative to its mean.
+  - id: noise-heavy-tails
+    cards: []
+    reason: Noise-model note.
+    short_message: The noise model is absorbing misfit as outliers (Student-t df low).
+  - id: scale-vs-assay
+    cards: []
+    reason: Settings note (absorbance fitted on the raw scale).
+    short_message: Absorbance data fitted on the raw scale; confirm that this is intended.
+  - id: noise-model-absorbance
+    cards: []
+    reason: Settings note (constant noise on absorbance).
+    short_message: Absorbance data fitted with constant noise; add_prop is the better model.
+  - id: response-offset
+    cards: [L6]
+    note: Related, not equal. It fires on responses at or below zero, not on "below the blank".
+    short_message: Some responses were zero or below, so a small offset was added before the log transform.
+  - id: noise-floor-applied
+    cards: []
+    reason: Noise-model note.
+    short_message: The additive noise floor from the blank wells was used.
+  - id: nonpositive-floored
+    cards: [L6]
+    note: Standards at or below zero in a run from before the offset rule.
+    short_message: Some standards are zero or below and were floored before the log transform.
+  - id: blank-spread
+    cards: [L4]
+    short_message: Blank wells scatter by a sizeable fraction of the lowest standard.
+  - id: bayes-blank-likelihood
+    cards: []
+    reason: Older worker version note.
+    short_message: This Bayesian fit predates the removal of blanks from the likelihood; recompute.
+  - id: hook-masked
+    cards: [P5, P6]
+    note: Depth decides the card (one or two levels P5, three or more P6).
+    short_message: Hooked standard levels past the peak were masked automatically.
+  - id: hook-unresolved
+    cards: [P6]
+    short_message: A hook remains after automatic masking; the top of the curve and the ULOQ may be too low.
+  - id: low-end-spike
+    cards: [L2, L3, L4]
+    note: Spikes are L2, dips L3; a high share of flagged curves points to L4.
+    short_message: Dilute-end standard wells sit far from the same dilution on other plates.
+  - id: low-end-not-assessed
+    cards: [L2, L3]
+    short_message: Some curves could not be checked for dilute-end outliers (too few plates or levels).
+  - id: hook-corrector-used
+    cards: [P5, P6]
+    short_message: Curves show a hook and the legacy prozone correction was used; mask the hook instead.
+  - id: weak-standard
+    cards: [P4, L10]
+    short_message: The standard is weak against the samples of its plate.
+  - id: samples-above-standard
+    cards: [P1, P2, P3]
+    note: P1 or P2 on bead arrays (by headroom and flatness), P3 on ELISA.
+    short_message: Many samples read above the top standard.
+  - id: loo-pareto-k
+    cards: []
+    reason: Model-comparison diagnostic.
+    short_message: Some observations have high Pareto-k; LOO comparison is unreliable for them.
+  - id: pooled-size
+    cards: []
+    reason: Size note on a pooled fit.
+    short_message: Many plates are pooled in one fit; one discordant plate affects all of them.
+  - id: scale-mixed
+    cards: []
+    reason: Experiment-level settings note.
+    short_message: Fits in this experiment use different response scales and are not comparable.
+  - id: bayes-fails-freq-passes
+    cards: []
+    reason: Experiment-level comparison of the two engines.
+    short_message: Curves fail in the Bayesian fit but fit cleanly with the frequentist engine.

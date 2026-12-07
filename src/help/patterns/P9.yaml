@@ -1,0 +1,72 @@
+id: P9
+title: A single aberrant top well
+end: upper
+guide_section: Section 5, pattern P9
+summary: One top replicate lies far from its partner
+first_checks:
+- |-
+  Mask that single well manually after reviewing the plate, and record the reason
+- |-
+  Do not use manual masks to remove a whole hooked level that the rule already handles
+signature: |-
+  One replicate of a top standard level lies far from its partner, on one plate, with no consistent drop across plates.
+detector:
+  fn: detect_P9
+  assess: partial
+  needs:
+  - standards
+  not_assessed_when: |-
+    The standards are single wells (no duplicates), so there is no partner to compare.
+  existing_findings: []
+  thresholds:
+  - name: p9_sd_mult
+    source: convention
+    value: 4
+    label: |-
+      A top duplicate pair differing by more than this many pair-noise SDs is aberrant; Convention
+    status: accepted by owner
+  - name: p9_floor_sd
+    source: convention
+    value: 0.03
+    label: |-
+      Floor of the pair-noise SD (log10), as the low-end rule (low_end_min_sd); Convention
+    status: accepted by owner
+  - name: p9_gap_at_floor_log10
+    source: convention
+    value: 0.17
+    label: |-
+      Resulting cut-off at the floor, 4 x sqrt(2) x 0.03 (exactly 0.1697); Convention
+    status: accepted by owner
+  distinguishable_from_data: false
+  not_assessed_note: |-
+    The guide has no checks to separate mechanisms; a single-well event leaves no trace beyond the discordance itself.
+rows:
+  in_brief: |-
+    One replicate of a top standard lies far from its partner on one plate. Review the plate and, if the well is masked, record the reason.
+  seen:
+  - |-
+    One replicate of a top standard level lies far from its partner, on one plate, with no consistent drop across plates.
+  mechanisms:
+  - text: |-
+      A pipetting error, a low bead count, a bubble or another problem of the single well: **hypothesis** at the top of the curve. The evidence on such events at the dilute end is set out in pattern L3 of the lower-curve guide
+    labels:
+    - Hypothesis
+    refs: []
+  distinguish: []
+  ispi_shows: |-
+    Nothing: the hook rule does not look for single bad duplicates
+  response:
+  - |-
+    Mask that single well manually after reviewing the plate, and record the reason
+  - |-
+    In studies with duplicate wells, manual masks of such wells gave more quantified samples than the rule did (Section 8.7)
+  - |-
+    Do not use manual masks to remove a whole hooked level that the rule already handles
+  - |-
+    A fit that gives outlying wells less weight is an alternative to masking one well; it has not been tested at the top of the curve (Step 6; **hypothesis**)
+  - |-
+    A caution from another field, which is a **convention** and has not been tested on bead arrays here: for the calibrators of pharmacokinetic ligand-binding assays that are run in duplicate, Azadeh et al. (2018) accept a calibrator on its two passing wells when the curve is fitted to the mean of the replicates, and state that it is not recommended to exclude one well and use the result from the remaining well alone. They also state that no two consecutive calibrators may be masked, and that a calibration curve may be edited only for an assignable cause (such as a documented spiking or pipetting error) or by criteria fixed in advance, which agrees with recording the reason. In I-SPI, masking one of two wells leaves its partner alone for that level. In the studies with separate duplicates of the ELISA project (Section 8.7), manual masks of single wells gave more quantified samples than the rule, but masking both wells of a level was not compared. The advice of this guide is therefore to review the plate, decide, and record the reason; the thresholds are unchanged
+  plain_cells:
+  - seen
+references:
+- text: Azadeh et al. 2018

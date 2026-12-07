@@ -1,0 +1,101 @@
+id: P8
+title: Samples that do not behave like the standard
+end: upper
+guide_section: Section 5, pattern P8
+summary: |-
+  Results corrected for dilution disagree; the curve shapes differ
+first_checks:
+- |-
+  A parallelism check: several dilutions of representative samples compared with the standard
+- |-
+  If a lack of parallelism disappears at greater dilution, non-specific binding is likely
+signature: |-
+  A sample run at two dilutions gives different values after correction for dilution. The curves of the samples level off at a different height, or with a different slope, from the curve of the standard. If all the samples behave alike but differ from the standard, the quality of the reference material is in doubt (Tu and Bennett 2017).
+detector:
+  fn: detect_P8
+  assess: partial
+  needs:
+  - samples_two_dilutions
+  - samples
+  - standards
+  not_assessed_when: |-
+    No sample of the fit unit was read at two dilutions (single dilutions: nothing automatic).
+  existing_findings: []
+  thresholds:
+  - name: pair_gap_log10
+    source: guide Section 5, evidence paragraph after pattern P7
+    value: 0.15
+    label: |-
+      More dilute reading above the more concentrated reading by more than this on the log10 scale (a factor of about 1.4), both readings quantified
+    status: accepted by owner
+  - name: pair_unit_share
+    source: convention
+    value: 0.25
+    label: |-
+      A fit unit is flagged when this share of its pairs (or more) exceed the gap; Convention
+    status: accepted by owner
+  - name: pair_min_pairs
+    source: convention
+    value: 10
+    label: '... and it holds at least this many pairs; Convention'
+    status: accepted by owner
+  - name: pair_lloq_band_log10
+    source: convention
+    value: 0.5
+    label: |-
+      More dilute reading within this many log10 of the LLOQ: L9; otherwise P8; Convention
+    status: accepted by owner
+  distinguishable_from_data: false
+  not_assessed_note: |-
+    The checks (several dilutions of representative samples, behaviour at greater dilution) need the bench; I-SPI can show a disagreement between two dilutions only where a study ran them.
+rows:
+  in_brief: |-
+    The dilution curves of the samples differ in shape from the curve of the standard. Check parallelism, consider a standard closer to the samples, and report the values as relative.
+  seen:
+  - |-
+    A sample run at two dilutions gives different values after correction for dilution. The curves of the samples level off at a different height, or with a different slope, from the curve of the standard. If all the samples behave alike but differ from the standard, the quality of the reference material is in doubt (Tu and Bennett 2017).
+  mechanisms:
+  - text: |-
+      Differences in the binding characteristics of the antibodies (differences of avidity are the usual reading), which change the shape of the curve: **supported** (Plikaytis et al. 1994, who speak of the antibody-binding characteristics of standard and sample, with ELISA for polysaccharide antibodies; Tu and Bennett 2017, who name a difference between the immunoaffinity of the calibrator and that of the analyte in the samples, in assays for protein biomarkers)
+    labels:
+    - Supported
+    refs:
+    - Plikaytis et al. 1994
+    - Tu and Bennett 2017
+  - text: |-
+      Biological differences between the standard and the samples, for example infant samples read against adult reference sera: **supported** (Plikaytis et al. 1994)
+    labels:
+    - Supported
+    refs:
+    - Plikaytis et al. 1994
+  - text: |-
+      Differences of matrix between the standard and the samples: **supported** (Tu and Bennett 2017)
+    labels:
+    - Supported
+    refs:
+    - Tu and Bennett 2017
+  distinguish:
+  - |-
+    A parallelism check: several dilutions of representative samples compared with the standard
+  - |-
+    If a lack of parallelism disappears at greater dilution, non-specific binding is likely; if it persists, a specific interference is likely (Tu and Bennett 2017)
+  - |-
+    A slope-only test of parallelism does not detect a standard whose upper asymptote differs from that of the samples (Plikaytis et al. 1994, Figure 3)
+  ispi_shows: |-
+    Nothing automatic for single dilutions. The weak-standard check is a surrogate for one form of mismatch only
+  response:
+  - |-
+    Run a parallelism check, with several dilutions of representative samples
+  - |-
+    Consider a standard closer to the study population, and report the affected concentrations as relative
+  - |-
+    A check on one plate can say that the standard may not behave like the samples; it cannot declare the standard non-commutable, which needs a formal study that compares measurement procedures (Miller et al. 2018)
+  plain_cells:
+  - seen
+references:
+- text: Tu and Bennett 2017
+  help_id: data.results.weak_standard.lit.tu_bennett_2017
+- text: Plikaytis et al. 1994
+  help_id: data.results.weak_standard.lit.plikaytis_1994
+- text: Miller et al. 2018
+  help_id: data.results.weak_standard.lit.ifcc_part1_2018
