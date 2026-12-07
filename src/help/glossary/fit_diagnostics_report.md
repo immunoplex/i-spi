@@ -14,6 +14,18 @@ fitted and says what they imply. Use it when a set of plates does not fit well,
 a fit looks "odd", or the same plates behave differently when analysed together
 and apart.
 
+The report is short at the top and detailed at the bottom, in three layers:
+
+1. **Verdict and counts** (about ten lines): how many fit units were assessed,
+   how many findings of each kind, how many curve patterns were found, and the
+   three actions that matter most.
+2. **Patterns**: one line for each curve pattern that was found (for example a
+   hook at the top of the curve, a weak standard, an isolated spike at the dilute
+   end), with how many plates it affects, one number that shows it, what to check
+   first, and the pattern card to open. Patterns that could not be checked are
+   listed apart, with the reason (usually a table that was not available).
+3. **Detail**: everything behind it, for each fit unit, with how to read it.
+
 It answers three questions in order:
 
 1. **What was actually fitted?** The response scale (raw, log₁₀ or ln), the
@@ -28,7 +40,11 @@ It answers three questions in order:
 
 The Markdown and JSON downloads are written so they can be pasted straight into
 an LLM or sent to a colleague: they carry the settings and their provenance, so
-a reader does not have to ask "which scale was this?".
+a reader does not have to ask "which scale was this?". The **LLM export** goes
+one step further: it adds a short note on how to read the evidence labels (shown,
+supported, hypothesis, convention) and, once for each pattern that was found, the
+full text of its card, so that a model has what it needs without the help system.
+Untick *Include full pattern cards* to leave the cards out.
 
 ::: more
 **Typical causes it separates.** A pooled Bayesian fit can look odd for quite
@@ -45,8 +61,10 @@ Submitting plates 1–5, then 6–10, then 1–10 leaves one group whose curves 
 from different jobs, and only the latest job's fit of each curve survives, so
 mixing them would mislead.
 
-**Also shown after every compute.** When a fit job finishes, a notice lists
-any warnings or errors in that job and points to the report.
+**Also shown after every compute.** When a fit job finishes, a short notice says
+how many patterns need attention (for example "4 patterns need attention: P4 x 8,
+P5 x 1") and points to the report. Warnings that belong to no pattern, such as
+sampler problems, are named in a second line, with at most three short messages.
 
 **Limits.** The report reads stored results; it cannot see a setting that was
 changed after the fit unless it was also recorded (it flags such fits as

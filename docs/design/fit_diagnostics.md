@@ -24,14 +24,18 @@ ESS 603 → 2585, fit time 179 s → 34 s, no plate flagged as an outlier.
 
 1. **Collect** (`fit_diag_fetch`): lookup, groups, resolved settings per
    feature/antigen, overrides with who/when, assay type, standards summary, fit,
-   sampler diagnostics, hyperparameters, per-plate parameters, gates, LOO, run.
+   sampler diagnostics, hyperparameters, per-plate parameters, gates, LOO, run,
+   and (for the pattern engine) the per-well standards `std_wells`
+   (`fetch_calib_standards_scoped`), the `samples` (`fetch_calib_samples_scoped`) and
+   the LLOQ/ULOQ `diagnostics` (`fetch_calib_diagnostics_scoped`).
    Every query is wrapped so a missing table degrades the report instead of
    failing it.
 2. **Assess** (`fit_diag_build`): per *fit unit*, run rule checks and produce
    findings plus a strategy.
-3. **Present**: Markdown for LLMs (`fit_diag_report_text`), JSON
-   (`fit_diag_report_json`), a one-line verdict for the UI
-   (`fit_diag_notice`), and a notification when a compute job completes.
+3. **Present**: Markdown in three layers (`fit_diag_report_text`), JSON
+   (`fit_diag_report_json`), an LLM export with the full pattern cards
+   (`fit_diag_report_llm`), a two-line notice for the UI and the job-completion
+   notification (`fit_diag_notice`). See section 9.
 
 Pure functions over data frames; only `fit_diag_fetch` touches the pool. That is
 what makes the rules testable without a database and makes the report easy to
@@ -156,6 +160,8 @@ Where the next rules will come from:
 
 | 2026-12-03 | MADI_P3_GAPS (project 17) and Gaps subclasses (project 50), 4,347 assessable curves | single dilute-end calibrator wells far from the same dilution on the other plates: 345 wells in 308 curves (7.1%) at 4 robust SD; fitted-curve residuals miss them (0.1% beyond 2 SD) | dilute-end spikes and dips (carry-over, pipetting, artefacts) pull the lower asymptote and LLOQ | i-spi-compute 1.6.0 / curveRcore 0.12.0: `low_end_handling` (default flag); study in `dev/PLAN_low_end_mask_2026-12-03.md` | `low-end-spike`, `low-end-not-assessed` |
 
+| Phase 2c | any experiment (project 17 and project 50 are the usual test beds) | the report was one long document: about ten lines of warning per fit unit, the weak-standard paragraph repeated, no way to see which pattern a finding belonged to, and the pattern engine saw only the frames the report fetched (no per-well standards, samples or LLOQ/ULOQ, so P1 flatness, P8, P9, L4 to L6, L8, L9 and L10 were not assessed) | the findings were written before the pattern cards existed | three-layer report (verdict and counts, patterns table, detail appendix), `card` field on every finding, two-line notice from the pattern counts, LLM export with the full text of the cards that fired, three more scoped fetches wired into `fit_diag_fetch` | `fit_diag_report_text`, `fit_diag_report_llm`, `fit_diag_notice`, `src/test-fit-diagnostics-report3.R` |
+
 Open cases: FHA_FcR2A_11-38 and FHA_FcR3A_1-38 (stored fits raw, now inherit
 true: recompute); PTgen_Fc2A_1-38 (experiment-level false override remains).
 
@@ -165,7 +171,9 @@ true: recompute); PTgen_Fc2A_1-38 (experiment-level false override remains).
   detectable only through the inferred scale.
 - Heuristic thresholds, not statistical tests; a clean report is not proof of a
   good fit.
-- Reads seven tables per build, so it is built on demand, not on tab open.
+- Reads ten tables per build (seven result tables plus the per-well standards, the
+  samples and the LLOQ/ULOQ diagnostics), so it is built on demand, not on tab open.
+  The samples table is the largest; the fetch is scoped to one experiment.
 - Not exercised in a live browser during development beyond the deployed
   reports users pasted back.
 
@@ -187,3 +195,22 @@ How to add or change a detector:
 5. Update `CARD_DETECTOR_MAP.md`. When a new finding id is created in `.fd_unit`, add it to `finding_map.yaml` (the test fails until it is mapped).
 
 Case-log habit, extended to cards: when a new fit-failure pattern turns up, add the rule, the test and a case-log row (section 6) as before, and also say which card it belongs to. If it belongs to none, the ids are frozen, so a new card needs the owner's decision; until then map the finding to the closest existing card with a note.
+
+## 9. Report layers, notice and LLM export (Phase 2c)
+
+The report is three layers after a short header (project, study, experiment, severity). Layers 1 and 2 are the short read; layer 3 keeps everything the report held before.
+
+| Layer | Content |
+|---|---|
+| 1. Verdict and counts (12 lines at most) | units assessed; findings by severity; patterns by level (detected, indicated, not detected, not assessed, from `pattern_summary`); the attention line; the three most important actions from `.fd_strategy` (first sentence, identical actions of several units merged); report and rule versions |
+| 2. Patterns | one line per pattern that fired (detected or indicated): id and title, level, units, curves, the key evidence number, the card's first check (else the short message of a finding that maps to the card), card id. Then `Not assessed` (one line each, with the reason and `needs_missing`, and a note when `std_wells`, `samples` or `diagnostics` were not available), the patterns assessed and not found, and the warnings that no fired pattern accounts for (sampler, settings, plates) with their short messages |
+| 3. Detail | `How to read this report` (the fixed preamble and the weak-standard text, unchanged), versions and settings (`FD_SETTINGS`), every finding with message, evidence, action and card, the pattern rows that fired with their evidence, strategy, standard strength, fit units, sampler table, and per unit the settings with provenance and the tables |
+
+- **Short messages.** Any finding text in layers 1 and 2 is the `short_message` of `help/patterns/finding_map.yaml` (120 characters at most); the long `message` and `action` strings stay in layer 3 and in the JSON.
+- **`card` field.** Every finding row has `card` (the card ids from the finding map, joined by `, `; empty when the finding belongs to no card), in the Markdown table and the JSON.
+- **JSON.** All earlier keys stay. New keys: `patterns` (the evaluation, one row per unit x pattern plus one per fired curve), `pattern_summary`, `rule_versions` (`report`, `pattern_rules`), `card_ids` (patterns that fired), `verdict`, and `pattern_error` when the engine did not run.
+- **Notice** (`fit_diag_notice`, also the job-completion notification and the verdict list of the tab). Line 1 is `pattern_summary()$attention`, for example `4 patterns need attention: P4 x 8, P5 x 1, P8 x 1, L2 x 1. Open Fit diagnostics.`; line 2 appears only when warnings remain that no fired pattern covers, and gives at most three short messages. When the engine did not run, or no pattern was detected but warnings exist, the notice is at most three lines of one short message each (never the long messages). `NULL` when nothing needs attention. With `job_id`, only that job's units count.
+- **LLM export** (`fit_diag_report_llm(rep, cards = pattern_cards())`). One self-contained Markdown string: a preamble (what the report is, the levels, the evidence labels Shown, Supported, Hypothesis and Convention), layers 1 and 2, the full text of each card that fired once (summary, signature, in brief, mechanisms with all their labels, how to distinguish, what I-SPI shows, response, references), the evidence tables (`evidence_json` expanded, reasons, `needs_missing`), then layer 3 with the settings, versions and `PATTERN_THRESH`. With `cards = NULL` the cards are left out and the export says so. The tab has a checkbox `Include full pattern cards` (on by default) and a button `LLM export (.md)` beside the `.md` and `.json` downloads; the `.md` download is the three-layer report without the full cards.
+- **Engine not loaded or failing.** `fit_diag_build` stores `rep$patterns` (`ok`, `eval`, `summary`, `brief`, `rule_version`, or the error). The report then says `Patterns: not evaluated (reason)`, `card` is empty, and the notice falls back as above. `app.R` sources `pattern_engine.R` after `fit_diagnostics_report.R`.
+- **Not wired.** `other_plates` (the standards of plates of the same group that are not in the unit, a reference for L8) is not fetched; L8 then uses the unit's own plates only.
+- **Test.** `src/test-fit-diagnostics-report3.R`: layers in order, layer 1 length, layer 2 equals the fired patterns, `card` fields, JSON keys, notice, LLM export (each fired card once, none of the others, all labels), the frames absent, the engine absent, the tab.

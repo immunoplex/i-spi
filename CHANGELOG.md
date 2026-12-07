@@ -5,6 +5,42 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
+## v1.8.0 - Pattern cards and a clearer fit-diagnostics report (unreleased)
+
+The fit-diagnostics report is shorter where people read it and as detailed as before where an
+analyst or an LLM needs it. It now uses the 19 pattern cards (P1 to P9 at the upper end of the
+curve, L1 to L10 at the lower end; rule version `cards-1.0`). Design:
+`dev/DESIGN_frontend_posterior_and_pattern_cards_2026-12-07.md`, sections 4 to 6.
+
+### Added
+- **Pattern engine and cards.** `src/pattern_engine.R` decides which cards apply to each fit unit
+  and curve (detected, indicated, not detected, or not assessed with the reason and the data
+  missing). The cards are YAML files in `src/help/patterns/`, one per pattern; the file
+  `finding_map.yaml` maps every finding to its cards with a short message (120 characters at most).
+  `app.R` loads the engine after the report code.
+- **Three-layer report.** Layer 1, verdict and counts (12 lines at most): units, findings by
+  severity, patterns by level, the three most important actions and the versions. Layer 2, one
+  line per pattern that fired (level, units, curves, key number, what to check first, card id),
+  the patterns that could not be assessed with the reason, and the warnings that belong to no
+  pattern. Layer 3, the detail: the whole earlier report, with the fixed preamble and the
+  weak-standard text moved under *How to read this report*. No text was removed.
+- **`card` field** on every finding, in the Markdown table and the JSON. The JSON keeps every
+  earlier key and adds `patterns`, `pattern_summary`, `rule_versions`, `card_ids` and `verdict`.
+- **LLM export** (`fit_diag_report_llm`, button *LLM export (.md)*, with the checkbox *Include full
+  pattern cards*, on by default): a preamble that explains the levels and the evidence labels
+  (Shown, Supported, Hypothesis, Convention), layers 1 and 2, the full text of each card that
+  fired once, the evidence tables, settings, versions and the detail layer.
+- **Three more fetches** in the report (`std_wells`, `samples`, and the LLOQ/ULOQ `diagnostics`
+  frames, from the existing scoped fetch functions). Each is wrapped, so an unavailable table never
+  blocks the report; the patterns that need it are listed as not assessed.
+
+### Changed
+- **Job-completion notice and the verdict list** of the Fit diagnostics tab are two short lines
+  ("N patterns need attention: P5 x 12, L3 x 4. Open Fit diagnostics.", plus at most three short
+  messages for warnings outside the patterns). Without the engine, or when no pattern was found but
+  warnings exist, the notice lists at most three short messages. The long messages stay in the report.
+- The report reads three more tables per build (the samples table is the largest).
+
 ## v1.7.0 — Prior-based estimates: settings, fetch and bundles (first step)
 
 Needs i-spi-compute 1.8.1 (curveRcore 0.14.1, curveRbayes 0.9.2) with migration 017 for

@@ -600,7 +600,7 @@ stdCurveCalcServer <- function(id, pool, api = function() compute_api_client(), 
               if (!is.null(nt))
                 shiny::showNotification(duration = NULL,
                   type = if (identical(nt$severity, "error")) "error" else "warning",
-                  shiny::tagList(shiny::strong("These fits may not be reliable"),
+                  shiny::tagList(shiny::strong("Fit diagnostics: check these fits"),
                     shiny::tags$ul(lapply(nt$text, shiny::tags$li)),
                     shiny::tags$small("Details: Data > Results > Fit diagnostics.")))
             }, error = function(e) message("[fit-diag] post-job check skipped: ", conditionMessage(e)))
