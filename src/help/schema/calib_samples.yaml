@@ -42,7 +42,7 @@ columns:
   - {name: prior_location, type: "double precision", description: "Mean of log10 dilution-corrected concentration in the lognormal part of the prior (migration 017)", fk: ""}
   - {name: prior_sd, type: "double precision", description: "SD (log10) of the lognormal part of the prior; the fitted value is limited to 0.1 to 3, and 3 means the group's samples do not support a narrower assumption (migration 017)", fk: ""}
   - {name: prior_zero_prob, type: "double precision", description: "Probability of exactly zero assumed in the prior (fixed, 0.05 by default) (migration 017)", fk: ""}
-  - {name: noise_factor, type: "double precision", description: "Factor (1 to 4) by which the sample noise was multiplied, estimated from the group's samples (migration 017)", fk: ""}
+  - {name: noise_factor, type: "double precision", description: "Factor (1 up to a cap, 4 before curveRcore 0.14.2, 7 since) by which the sample noise was multiplied, estimated from the group's samples (migration 017)", fk: ""}
 indexes:
   - {name: calib_samples_pkey, column: curve_id, type: btree}
   - {name: calib_samples_pkey, column: method, type: btree}

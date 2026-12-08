@@ -5,6 +5,34 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
+## v1.9.0 — Prior-based estimates in Explore fits
+
+Needs data computed with prior-based estimates (i-spi-compute 1.8 or later, setting *Prior-based
+estimates* on); without them nothing changes. Design:
+`dev/DESIGN_frontend_posterior_and_pattern_cards_2026-12-07.md`, sections 3 and 11.
+
+### Added
+- **Sample estimates choice in Explore fits** (Classic, Posterior, Both), shown only when the loaded
+  samples carry prior-based values. Classic stays the default and is drawn exactly as before.
+- **Prior-based layer.** A diamond at the median on the fitted curve with a bar for the 95% interval
+  on the concentration axis (values are divided by the dilution factor so they sit on the same axis
+  as the usual estimates). A lower end of zero is drawn in the left margin, an open upper end runs to
+  the right edge. Samples above the standards and groups without an LLOQ are not drawn and are noted.
+- **Strip below the curve** showing, per sample, the probability of being below the LLOQ (height and
+  colour).
+- **Marker for values that rest mostly on the prior**: a filled diamond with a dark outline and a
+  cross (never an open symbol, which already means a masked standard). Rule: default prior, or
+  probability below the LLOQ of at least 80% with the 95% interval spanning the LLOQ
+  (`PD_DOMINATED_RULE`).
+- **Flat-prior note** (a badge, an expandable text under the plot, a line in the plot subtitle) for fit
+  groups whose prior spread is at the fit bound (2.99 or more); a short note for groups whose noise
+  factor is at the cap (7 or more, `PD_NOISE_CAP`). Help notes
+  `compute.standard_curve.posterior_view` and `compute.standard_curve.posterior_flat_prior`.
+- `src/posterior_display.R` (pure functions, loaded by `app.R`) and `src/test-posterior-display.R`.
+
+### Changed
+- The column dictionary text for `noise_factor` no longer states a cap of 4.
+
 ## v1.8.0 — Pattern cards and a clearer fit-diagnostics report
 
 The fit-diagnostics report is shorter where people read it and as detailed as before where an
