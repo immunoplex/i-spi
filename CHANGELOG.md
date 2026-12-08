@@ -5,6 +5,47 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
+## v1.12.2 — Faster pattern engine
+
+Building the pattern report (the pattern cards strip, the Fit diagnostics report and the Diagnostics
+overview all use it) took 37 s for one experiment of project 17 (330 curves, 42,504 sample
+rows), and the app waited for it. Most of the time went to repeated work, not to the statistics:
+the sample-pair check (P8 and L9) cut the samples into thousands of small data frames and bound
+them again, once for each of the two patterns, and several helpers rebuilt a data frame for every
+curve in every detector. The results are unchanged.
+
+### Changed
+- **Sample pairs (P8, L9).** The pair table is computed for all samples at once instead of one data
+  frame per sample.
+- **Per-curve helpers.** The standard wells, the blank row and the hook table of a curve are picked
+  by index and built directly, with the same columns and types as before.
+- **Row table of `pattern_evaluate()`.** One data frame is built at the end instead of one per row.
+- **The run record of a job** (its parameters, with the hook rows of every curve) is parsed once and
+  kept for the next few reads, because every fit unit of the job reads it again.
+- **One run of the findings per unit.** `fit_diag_build()` hands the findings it has already computed
+  to the pattern contexts; they were computed a second time before. `.fd_patterns()` and
+  `pattern_ctx_all()` take them as an optional argument and compute them as before when it is absent.
+- No detector, threshold, card or report text is changed.
+
+### Measured
+Same stored data, run in the app pod, one run each before and after. The result of the engine, the
+report and the report text were compared with `identical()` against the output of v1.12.1 and
+were the same on all three experiments.
+
+| Experiment (curves) | Pattern engine before | after | Whole report before | after |
+|---|---|---|---|---|
+| Project 17, IgG1 (330) | 36.7 s | 6.4 s | 37.3 s | 8.3 s |
+| Project 17, ADCP (60) | 4.9 s | 2.1 s | 5.7 s | 2.0 s |
+| Project 50, IgG3 (280) | 26.0 s | 5.4 s | 26.3 s | 5.5 s |
+
+Fetching the stored tables is unchanged (5 to 8 s for the largest experiment). On a development machine the medians of three runs were 26.4 s before and 5.6 s after for the whole report of project 17, IgG1.
+
+### Tests
+- New `src/test-pattern-engine-speed.R`: the previous implementations of the pair table, the wells,
+  the blank row and the hook table are kept in the test and compared with `identical()` on hand-made
+  cases (no pairs, one pair, ties in the dilution factor, a missing LLOQ, dilution formats, several
+  curves) and on a random data set; it also checks the cached run record.
+
 ## v1.12.1 — Fix: the pattern engine was reported as not loaded in the running app
 
 In the running app the pattern cards strip said "The pattern engine did not run (The pattern engine
