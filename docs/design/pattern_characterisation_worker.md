@@ -14,7 +14,7 @@ lists what could not be verified.
 **Architecture statement (owner).** `curveRpatterns` defines structure and methods and
 **sends jobs** to the API and the worker tiers; the jobs fill the `calib_*` data contract
 that curveRcore defines. The matching cards and diagnostics reach the I-SPI app like all
-other data. This statement is the basis of decision 19 and bears on question 20 (sections 4 and 5).
+other data. This statement is the basis of decisions 19 and 20 (sections 4 and 5).
 
 ## Decisions made
 
@@ -29,13 +29,14 @@ other data. This statement is the basis of decision 19 and bears on question 20 
 | 7 | Bundles | The RData, JSON and Excel bundles carry the stored tables as **additive frames**. The **bundle format number stays 3**. The new tables are recorded in the **bundle manifest** | The check that existing readers ignore unknown frames is in the test plan (section 8) |
 | 8 | Retention | The **latest two runs** per experiment are kept; the run row survives after its detail rows are pruned | Pruning is part of the worker's write transaction (section 5) |
 | 9 | Settings and staleness | A **settings change alone makes stored findings stale**; the settings fingerprint is part of `input_hash` | A change of a setting shows the warning until the next run (section 5) |
-| 11 | Where the new tables are defined | The tables are added to the **curveRcore data contract and the calib schema** (component `calib_schema`, now 0.8.0), **not** as an independent schema component. curveRcore **releases first** | A curveRcore release (proposed 0.15.0, schema 0.9.0) precedes `curveRpatterns` v0.1.0; compute pins the new tag (sections 5 and 10). **How the SQL for the schema is produced and where it lives is question 20, open** |
+| 11 | Where the new tables are defined | The tables are added to the **curveRcore data contract and the calib schema** (component `calib_schema`, now 0.8.0), **not** as an independent schema component. curveRcore **releases first** | A curveRcore release (proposed 0.15.0, schema 0.9.0) precedes `curveRpatterns` v0.1.0; compute pins the new tag (sections 5 and 10). The way the SQL, the migrations and the checks are owned is decision 20 |
 | 14 | Who presses the recompute button | **Users who can compute fits** | The button reuses the rule that shows the Compute fits panel (section 6) |
 | 15 | Queue summary | **A small queue summary beside the warning** | The summary and the gaps it closes are specified in section 6 |
 | 16 | Package name | **`curveRpatterns`**, in the style of the curveR suite (capital R, lowercase plural: `curveRcore`, `curveRfreq`, `curveRbayes`, `curveRweights`, `curveRmetrics`; the repository names were listed and agree). The owner wrote the name in three ways in discussion; this spelling is the one that matches the suite | Used throughout; no spelling question remains |
 | 17 | Version mismatch between worker and app during a rule revision | **Roll the workers first and backfill, then the app.** A run newer than the app's rules is shown with an information line; a run older than the app's rules is hidden (not current) | Rule revisions follow the order in section 4. Under decision 19 the card text always matches the run, so the comparison is between the run's report-format version and the formats the app's text builders understand |
 | 18 | Literature notes | **Only the literature notes that the cards cite** move into the package; ids unchanged | A package test fails when a card cites a note the package does not ship (section 4) |
 | 19 | App and the card library | **Option B.** The static card library (id, title, end, the card fields the app displays, evidence labels, thresholds, finding map, help topic text, rule version) is stored in small **reference tables of the curveRcore contract**, written by the worker when a rule version is published. The app reads them like any other `calib_*` table and **does not install `curveRpatterns`** | The app image gets no `curveRpatterns` and, as the app calls no curveRcore function and installs no curveR package (checked), **no curveRcore pin either**. Three consequences accepted: the report file is split (text builders stay in the app, the findings engine moves), layer 3 is served from detail stored per unit, and the help topics reach the registry from a cache folder (section 4) |
+| 20 | Where the schema lives | **Option Y, extended.** curveRcore is the **single owner of the schema, the migrations, the contract and the snapshot**. (1) A static, generated, versioned snapshot of the full current schema, `calib_schema.sql`, is under `inst/sql` and read with `system.file` by dependents; it is produced by processing all migrations on a throwaway Postgres (normalised dump, schema version in the header) and drift-tested against a fresh build. (2) **All migrations (001 to 017, and 018 and later) move to curveRcore** as `inst/sql/migrations/NNN_*.sql`, next to the contract object. `i-spi-compute` keeps no migration files (a README points to curveRcore) and **pulls its CI check from curveRcore**: it installs curveRcore at the pinned tag and calls the check functions, declaring only the tables and columns it uses. (3) Migrations and snapshot release together with curveRcore, so there is no circular release | **curveRcore 0.15.0 releases first** with migration 018, a new baseline migration 000 for the five tables no migration creates, the eight new tables, the snapshot, the contract and the check functions; then `curveRpatterns`; then compute pins it. Applying a migration to a real database, new and existing installs, the effects on every repository that references `worker/migrations`, and the tests that need a Postgres are in section 5. `R/calib_schema.sql` is removed. Where the baseline command runs stays question 33 |
 | 21 | Quarto | **Install and fully use Quarto** (guide, website, Word and PDF output) | CI installs Quarto; a first-time setup guide for the owner and a one-chapter prototype as the first build step are in section 9 |
 | 22 | Reference database format | **BibTeX** | `guides/references.bib` (section 9) |
 | 23 | Downloads | **Word and PDF**, after the fidelity sign-off, generated from the same source, on a Downloads page and attached to the release | Section 9 |
@@ -388,20 +389,31 @@ Notes:
   package's rule version if they are not there yet. A normal run publishes the rules it
   uses first, so no run can exist without its card rows (Hypothesis: one job type is enough;
   a separate publish step at the release is the alternative).
+- **Migration ledger.** A ninth table, `schema_migrations` (id, file, SHA-256, applied_at, applied_by), is part of the contract but is not a diagnostics table: it records which migrations a database has had applied (section 5, subsection 4). It is created by migration 018 and adopted into existing databases once.
 - **Size.** About 19 pattern rows per unit plus fired curve rows; an experiment of a few
   hundred plates stays in the low tens of thousands of rows (Hypothesis, not counted). The
   card library is 19 cards and about as many topics per rule version.
 
-### The curveRcore data contract and the schema file (decision 11; question 20 is open)
+### curveRcore owns the schema: migrations, snapshot, contract and checks (decisions 11 and 20)
 
-The eight tables above are part of the calib schema, defined in curveRcore like the others
-(decision 11). **How the SQL for the schema is produced and where it lives is not decided:**
-the owner first ruled that `R/calib_schema.sql` is removed with no static file, and is now
-reconsidering a static generated snapshot. Question 20 (section 12) lists the three options,
-X, Y and Z, and this section gives the facts and the consequences of each so the owner can
-choose. Whichever is chosen, the rule stays that dependents keep **no copy** of the SQL and
-use curveRcore at their pinned version for their CI checks, and that if curveRcore is not
-available, nothing works, which is accepted.
+The eight new tables above are part of the calib schema, defined in curveRcore (decision 11).
+**Decision 20 (owner), option Y extended:** curveRcore becomes the **single owner of the
+schema, the migrations, the contract and the snapshot**.
+1. A **static, generated, versioned snapshot** of the full current schema, `calib_schema.sql`,
+   lives in curveRcore under `inst/sql` and is read with `system.file` by dependents, with
+   no copies. It is produced by processing all migrations on a throwaway Postgres (a
+   normalised dump, the schema version in its header) and is drift-tested against a fresh
+   build.
+2. **All migrations move to curveRcore** (001 to 017, and the new ones), as
+   `inst/sql/migrations/NNN_*.sql`, next to the **contract object** in R. `i-spi-compute`
+   keeps no migration files and **pulls its CI check from curveRcore**: its CI installs
+   curveRcore at the pinned tag and calls the check functions that curveRcore exports, so
+   compute's CI holds no schema logic. Compute declares only the tables and columns it uses.
+3. The circular-release problem of the earlier option Y disappears, because the migrations
+   and the snapshot are released together with curveRcore.
+
+Dependents keep **no copy** of any schema file, and if curveRcore is not available, nothing
+works, which is accepted.
 
 **What exists today (Shown, read in `curveRcore`, `i-spi-compute`, `i-spi-deployment`, the
 app and the other repositories).**
@@ -409,123 +421,200 @@ app and the other repositories).**
 | Observation | Source |
 |---|---|
 | The schema component is `calib_schema`, now **0.8.0** (the owner's "calib 8") | `R/release_manifest.R` |
-| The canonical SQL is the hand-kept file `R/calib_schema.sql`: **22 tables** (`calib_run`, `calib_fit`, `calib_param`, `calib_loo`, `calib_gate`, `calib_hyperparam`, `calib_draws`, `calib_fit_diag`, `calib_diagnostics`, `calib_grid`, `calib_samples`, `calib_weights`, `calib_weights_fit`, `calib_standards`, `calib_controls`, `control_reference`, `calib_blanks`, `calib_settings`, `calib_settings_meta`, `calib_settings_migration_log`, `calib_settings_studycfg_log`, `schema_version`), 47 constraint lines, 2 index statements and 1 view. It records its own version in `madi_results.schema_version`. The file is in `R/`, which an installed package does not carry | `R/calib_schema.sql` |
-| Contract objects exist only for some tables: `weights_contract()` (**62 rows**, two tables), `point_estimates_contract()` (**87 rows**: `calib_controls` 35, `control_reference` 18, and the estimate columns of `calib_standards` 34) and `posterior_columns()` (the 12 posterior columns of `calib_samples`: name, type, description). Each is a data frame with table, column, type, key, nullable, added_in, (models,) description, built by a private function with an exported accessor and a validator. They hold **no** defaults, foreign keys, checks or indexes | `R/weights_contract.R`, `R/point_estimates_contract.R`, `R/posterior_grid.R` |
-| So **6 of the 22 tables have any contract coverage** (4 in full; `calib_standards` and `calib_samples` in part) and **16 have none**: `calib_run`, `calib_fit`, `calib_param`, `calib_loo`, `calib_gate`, `calib_hyperparam`, `calib_draws`, `calib_fit_diag`, `calib_diagnostics`, `calib_grid`, `calib_blanks`, `calib_settings`, `calib_settings_meta`, `calib_settings_migration_log`, `calib_settings_studycfg_log`, `schema_version` | counted from the two rows above |
-| The SQL and the contracts are held together by tests that read the SQL text with regular expressions (the `CREATE TABLE` and `ADD COLUMN IF NOT EXISTS` blocks) and compare column names and order | `test-weights_contract.R`, `test-point_estimates_contract.R` |
-| The migrations 001 to 017 are hand-written SQL in `i-spi-compute/worker/migrations`, applied by hand with `psql`. The only comparison with the contract found is a runtime version check (`bf_check_schema()` in `worker/backfill_point_estimates.R`) | `i-spi-compute` |
-| **The migrations are not a complete history of the schema.** The migrations README says five tables written by the worker (`calib_draws`, `calib_hyperparam`, `calib_fit_diag`, `calib_standards`, `calib_blanks`) "are defined in curveRcore's `R/calib_schema.sql`", and that `curve_lookup`, the `xmap_*` tables, the `*_unmasked` and `*_for_fit` views, `calib_settings` and the `resolve_settings*` functions are prerequisites the migrations do **not** create | `worker/migrations/README.md` |
-| The worker's end-to-end scripts build a throwaway Postgres from the core DDL (a path passed as `CORE_DDL`) and the migrations; the backfill test uses the 0.6.0 file through `git show v0.6.0:R/calib_schema.sql`; they are run by hand | `worker/tests/e2e_*_pg.sh` |
+| The canonical SQL is the hand-kept file `R/calib_schema.sql`: **22 tables**, 47 constraint lines, 2 index statements and 1 view; it records its own version in `madi_results.schema_version`. The file is in `R/`, which an installed package does not carry | `R/calib_schema.sql` |
+| Contracts exist for some tables only: `weights_contract()` (62 rows, two tables), `point_estimates_contract()` (87 rows: `calib_controls` 35, `control_reference` 18, the estimate columns of `calib_standards` 34), `posterior_columns()` (12 columns of `calib_samples`). Each is a data frame (table, column, type, key, nullable, added_in, description) with an accessor and a validator, and no defaults, foreign keys, checks or indexes. **6 of the 22 tables have any coverage and 16 have none** | `R/weights_contract.R`, `R/point_estimates_contract.R`, `R/posterior_grid.R` |
+| The migrations are the files `worker/migrations/002_*.sql` to `017_*.sql` plus the baseline `db/calib_schema_v1.sql`, which the migrations README lists as number 001, and an unnumbered `bayes_keying_migration.sql` (legacy, for the `bayes_*` tables). They are applied by hand with `psql`, as the table owner; each file is idempotent, and 011, 012 and 017 record a row in `schema_version` | `i-spi-compute` |
+| **The migrations are not a complete history.** Five tables the worker writes (`calib_draws`, `calib_hyperparam`, `calib_fit_diag`, `calib_standards`, `calib_blanks`) are created by none of them; the README says they are "defined in curveRcore's `R/calib_schema.sql`". **Migration 009 modifies `calib_draws` and migration 011 alters `calib_standards`**, so both need those tables to exist already | `worker/migrations/README.md`, `009_*.sql`, `011_*.sql` |
+| The README also lists as prerequisites that no migration creates: `curve_lookup` (with `multiplate_group_id`), the `xmap_*` tables, the `*_unmasked` and `*_for_fit` views, `calib_settings`, `calib_settings_meta` and the `resolve_settings*` functions | `worker/migrations/README.md` |
+| The only comparison with the contract found is the runtime version check `bf_check_schema()`; the worker's end-to-end scripts build a throwaway Postgres from the core DDL (`CORE_DDL`) and the migrations, by hand | `worker/backfill_point_estimates.R`, `worker/tests/e2e_*_pg.sh` |
 
-**Inference** (**Hypothesis**; consistent with the above, not provable): the sync tests exist
-because the SQL was written first and the contracts later; nothing compared migration SQL
-with the contract because each migration was small and applied once by hand; and the five
-tables above were added to the core file only, so they exist on the live database but would
-be missing from a database built from the migrations alone.
+**Inference** (**Hypothesis**; consistent with the above, not provable): the five tables were
+added to the core file only, so they exist on the live database but a database built from
+the migrations alone fails at 009; and no check compared migration SQL with the contract
+because each migration was small and applied once by hand.
 
-#### 1. Every consumer of `R/calib_schema.sql` today, and what each uses instead
+#### 1. What curveRcore will hold
 
-Searched across `curveRcore`, `i-spi-compute`, the app, `i-spi-deployment`, `deploy_ispi`,
-`k8s-madi`, `curveRbayes`, `curveRfreq`, `curveRweights`, `curveR`, `curveRmetrics` and
-`data-portal`, in code, SQL, Markdown, shell, YAML, Rd and Dockerfile files (Shown).
-Options Y and Z both ship a snapshot under `inst/sql`; they differ in what the snapshot is
-built from, not in what the consumers read, so they share one column.
+| Path in curveRcore | Content |
+|---|---|
+| `inst/sql/migrations/NNN_name.sql` | Every migration, in one ordered chain: `001` the baseline (moved from `db/calib_schema_v1.sql`), `002` to `017` moved unchanged, a **new `000`** baseline for the five tables no migration creates (below), and **`018`** and later for new changes. Numbering continues at 018 for all changes after 017; 000 is the one file that sorts before 001 |
+| `inst/sql/migrations/legacy/bayes_keying_migration.sql` | The unnumbered legacy file, kept for reference and not part of the ordered chain (Hypothesis: it is not needed by the calib tables; to be confirmed when it is moved) |
+| `inst/sql/migrations/MANIFEST.csv` | One row per file: id, file name, SHA-256 of its text. A test fails when any moved file differs from its recorded hash, which is what keeps them immutable after the move |
+| `inst/sql/calib_schema.sql` | The snapshot (below), generated, never edited by hand |
+| `R/` | The contract object (registry) and the exported functions of sections 3 and 5 |
+| `data-raw/build_schema_snapshot.R` | The script that rebuilds the snapshot from the migrations |
+| `calib_diag_SPEC.md` and the existing SPEC files | Updated to name the migrations and the snapshot, not `R/calib_schema.sql` |
 
-| Consumer | How it uses the file or its copy | Option X (no static file) | Options Y and Z (snapshot in `inst/sql`) |
-|---|---|---|---|
-| curveRcore `R/` comments (`weights_contract.R`, `point_estimates_contract.R`, `release_manifest.R`) and the three generated Rd pages | Say "`R/calib_schema.sql` holds the DDL" | Reworded to the contract object and `calib_schema_sql()`; Rd regenerated | Reworded to the snapshot and the contract; Rd regenerated |
-| curveRcore `calib_weights_SPEC.md`, `calib_points_SPEC.md` | Name the file as the schema's home | Reworded | Reworded |
-| curveRcore `NEWS.md` (6 mentions) | History | Unchanged | Unchanged |
-| curveRcore tests: `test-weights_contract.R`, `test-point_estimates_contract.R`, `test-posterior_grid.R`, `test-release_manifest.R` | Read the file from `R/` and compare column names, the 12 posterior columns and the recorded version | Compare registry with registry and with the text `calib_schema_sql()` returns | Read the snapshot through `system.file` (or the generator under Z) |
-| curveRcore pkgdown, `DESCRIPTION`, `.Rbuildignore`, release scripts | None found | No change (new functions need `_pkgdown.yml` entries) | The same |
-| `i-spi-compute` `db/calib_schema_v1.sql` | Migration 001, the first tables | Unchanged history | Unchanged history |
-| `i-spi-compute` `worker/scratch/calib_schema_v1.sql`, `smoke_test.R` | A scratch copy and a note "apply calib_schema_v1.sql first" | Scratch material: the note points to the new baseline command, or the folder is removed (the owner's choice) | The same |
-| `i-spi-compute` `worker/migrations/README.md` | Says the five tables "are defined in curveRcore's `R/calib_schema.sql`" | Reworded: created by migration 018 and defined by `calib_contract()` | Reworded: created by migration 018 and present in the snapshot |
-| `i-spi-compute` migrations 010, 011, 012 (comments) | "The canonical definition is curveRcore `R/calib_schema.sql`" | Unchanged: immutable history; the README says where the definition lives now | Unchanged |
-| `i-spi-compute` `DEPLOYMENT.md` (three places), `README.md`, `dev/*.k8s.yaml` comments | "Apply `calib_schema_v1.sql`, then the numbered migrations" for a new install | New installs: the baseline command of item 3; existing databases: the migrations | The same |
-| `i-spi-compute` `worker/tests/e2e_*_pg.sh` and `.R` | `CORE_DDL` points at the core file; one test reads the 0.6.0 file with `git show v0.6.0:...` | `CORE_DDL` is the output of `calib_schema_sql()`; the 0.6.0 test keeps reading the old tag (the file exists in history) | `CORE_DDL` is the installed snapshot; the 0.6.0 test is unchanged |
-| `i-spi-deployment` `db/20_calib_schema.sql`, `README.md`, `MANIFEST.md`, `NEWS.md` | **A verbatim copy of the file at tag v0.7.1**, loaded with the numbered files; the README's "Updating" step says to copy the file from each new curveRcore tag. It is already behind: curveRcore is at 0.8.0, and the copy's own header says 0.7.1 (so it cannot hold the 12 posterior columns: inferred from the versions) | The copy is deleted; the install sequence runs the baseline command at the curveRcore tag the deployment repository pins | The copy is deleted; the install sequence loads the installed snapshot at the pinned tag (no copy kept) |
-| `deploy_ispi` `db-dumps/calib_schema_v1.sql`, `TEST-DEPLOYMENT-*.md` | A vendored older baseline loaded with `psql` | Same command as above | Same command as above |
-| The app: `src/help/schema/*.yaml` header comments and `dev/` notes | Cite the SQL as a source of table descriptions; the app's tests do not read the file | Comments reworded; the yaml files are a hand-copied view of the contract (question 31) | The same |
-| `curveRweights` `data-raw/INTEGRATION_PLAN_0.3.0.md` | Plan notes | Unchanged | Unchanged |
-| `k8s-madi`, `curveRbayes`, `curveRfreq`, `curveR`, `curveRmetrics`, `data-portal` | None found | None | None |
+`R/calib_schema.sql` is removed from `R/` (the snapshot replaces it under `inst/sql`, where
+`system.file` finds it after installation).
 
-#### 2. The migrations stay as history; what the contract object must cover
+**Naming and history of the moved files.** The file names stay as they are, so references
+by number ("migration 017") stay true. `001_calib_schema_v1.sql` is the baseline's new name
+(its old name `calib_schema_v1.sql` is recorded in the manifest). To keep the history
+(proposed; question 35): either copy the files with a commit message that names the source
+path and the last `i-spi-compute` commit that held them, and keep the history in
+`i-spi-compute` as it is (nothing is deleted from history), or extract the history of
+`worker/migrations` and `db/calib_schema_v1.sql` with `git filter-repo` into curveRcore so
+that `git log` and `git blame` follow each file (Hypothesis: the history is clean enough).
+`i-spi-compute` keeps a short README in `worker/migrations/` that points to curveRcore and
+names the tag from which the files were moved.
 
-**The hand-written migrations 001 to 017 in `i-spi-compute` stay as immutable history** under
-every option: not edited, not regenerated, not renumbered.
+#### 2. The snapshot: how it is produced and how drift is caught
 
-**The CI check compares the end state.** It builds a throwaway Postgres from the
-prerequisites and the migrations, then compares the result, by `information_schema`
-introspection, with the contract. Two things follow under every option:
-- The contract must describe **every table and column the dependents use**; it need not
-  describe the whole schema at once.
-- Because the migrations do not create five of the tables (Shown above), a database built
-  from them alone lacks those tables. **Migration 018 therefore also creates, with
-  `IF NOT EXISTS`, the five tables that no migration creates** (`calib_draws`,
-  `calib_hyperparam`, `calib_fit_diag`, `calib_standards`, `calib_blanks`). On the live
-  database it does nothing; on a scratch database it makes the chain complete. How it is
-  written depends on the option (generated from the object under X and Z; written by hand
-  and checked, or derived from the snapshot, under Y).
+| Step | Detail |
+|---|---|
+| Build | `data-raw/build_schema_snapshot.R` starts a throwaway Postgres (a container; the same one the tests use), loads the prerequisites (below), applies the migrations in order with the function that applies them to real databases (section 5), and dumps the structure of the `madi_results` calib tables |
+| Normalise | The dump is normalised so that two builds give the same text: no owner or privilege lines, no comments or `SET` lines, objects in a fixed order, the canonical text of constraints and indexes from the catalogue (`pg_get_constraintdef`, `pg_get_indexdef`). Whether `pg_dump` output or catalogue introspection gives the more stable text across Postgres versions is a Hypothesis, settled when it is written |
+| Header | Schema version (`calib_schema 0.9.0`), the migration ids it includes (000 to 018), the SHA-256 of `MANIFEST.csv`, the Postgres version used, "generated, do not edit" |
+| Record rows | The file ends with the inserts that record the schema version and the applied migrations, so a database loaded from it reports the same state as one migrated to it |
+| Drift test | In CI, build a fresh throwaway database from the migrations, normalise it, and compare with the checked-in snapshot; any difference fails the build and prints the diff. The snapshot is therefore regenerated in the same pull request as any change of a migration |
+| Read by dependents | `system.file("sql", "calib_schema.sql", package = "curveRcore")`, or `calib_schema_sql()` which returns its text |
 
-**Incremental plan** (not a big-bang rewrite). A registry entry has a **coverage** field:
-`full` (every column, constraint and index described), `subset` (some columns described) or
-`verbatim` (no column described; the table's SQL is kept as a text block).
+**Prerequisites of the scratch build.** The migrations need `curve_lookup`, the `xmap_*`
+tables, views and the settings functions (above). curveRcore's tests load a small stub of
+those prerequisites, written for the tests only (Hypothesis: a few tables are enough), or
+fetch the core schema of the deployment repository at a pinned tag; this is question 34.
 
-| Stage | Tables | Coverage | Why |
-|---|---|---|---|
-| First | The 8 new diagnostics tables | full | New; nothing to be compatible with |
-| Second | The five tables no migration creates | full (`calib_standards` extends its existing 34 described columns) | Migration 018 creates them on a scratch database; the patterns read three of them |
-| Third | Tables the patterns read: `calib_run`, `calib_fit`, `calib_param`, `calib_gate`, `calib_loo`, `calib_diagnostics`, `calib_samples`, and the settings tables the cascade reads | subset: the columns the engine reads, declared by `curveRpatterns` | A dependent can declare only what the contract describes |
-| Already covered | `calib_weights`, `calib_weights_fit`, `calib_controls`, `control_reference` | full, moved into the registry unchanged (accessors stay) | They have contracts today |
-| Rest | `calib_grid`, the unread `calib_settings*`, `schema_version`, the view | verbatim (X and Z) or not described at all (Y) | Present in the schema; no column described |
-| Later releases | Each verbatim or subset table, as a dependent declares columns of it | full, one group per release | The contract grows by use |
-| External prerequisites | `curve_lookup`, `xmap_header` and the other tables and views the patterns read and no calib schema creates | declared in the dependents' `use`, **not generated** (`kind = external`: checked for existence and the columns used) | They belong to the core schema (`10_ispi_core.sql` in the deployment repository) |
+#### 3. The contract object and the check functions for dependents
+
+The contract is an R object (the registry) with exported functions, following the existing
+`*_contract()` and `validate_*()` pattern. It covers a **growing subset** of the schema and
+is **checked against the snapshot**: a test builds a database from the snapshot and requires
+that every table and column the object describes exists with the same type, nullability and
+keys. Function names are proposals:
+
+| Function | What it does |
+|---|---|
+| `calib_contract()` | The registry: for each described table its columns (name, type, nullable, key position, `added_in`, `removed_in`, description, model tag) and keys |
+| `calib_contract_tables(scope = NULL)` | The tables, or the columns of one scope, in the shape of today's `weights_contract(table = ...)` |
+| `calib_schema_sql()` | The text of the installed snapshot |
+| `check_schema(con, uses)` | Introspects a DBI connection and checks that every table and column in `uses` (a named list: table to columns, optionally types) exists in the database with the type and nullability the contract gives; returns a report and an error status. This is the function a dependent's CI calls |
+| `build_scratch_schema(con, prerequisites = NULL, to = "latest")` | Builds a throwaway database: loads the dependent's prerequisites (a path it passes), then applies the **installed migrations** in order up to `to` |
+| `schema_status(con)`, `migrate_schema(con, to, dry_run = TRUE)`, `adopt_schema(con)`, `schema_migration_files()` | The functions that apply migrations to a real database (section 5) |
+
+The existing `weights_contract()`, `point_estimates_contract()`, `posterior_columns()` and
+their validators stay exported and become views over the registry as their tables move in.
+
+**Compute's CI holds no schema logic.** It installs curveRcore at the pinned tag, starts a
+Postgres service, and runs two calls: `build_scratch_schema(con, prerequisites = ...)` and
+`check_schema(con, uses = source("schema_uses.R"))`. The file `schema_uses.R` is the only
+schema-related file compute keeps: the tables and columns it uses. It fails **only when
+something it uses changes**. The same pattern serves `curveRpatterns` and any other
+dependent.
+
+#### 4. The migrations: immutable, in order, and the five missing tables
+
+- **Immutable even though they move.** Files 001 to 017 are copied byte for byte (the
+  manifest hash proves it), not edited and not regenerated. A change to the schema is always
+  a new file with the next number.
+- **Numbering continues at 018.** The new tables and the card library go into `018`.
+- **The five tables no migration creates need a baseline before 009.** Migration 009
+  modifies `calib_draws` and 011 alters `calib_standards` (Shown), so creating the five
+  tables in 018 would be too late for a database built from the chain. A new file
+  **`000_calib_missing_tables.sql`** creates them with `IF NOT EXISTS`, in their current
+  shape, before 001. On the live database it does nothing; on a scratch database it makes the
+  chain complete. That 001 to 017 then run cleanly on tables already in their current shape
+  is a Hypothesis (the README says every file is idempotent); the first scratch build tests
+  it. The alternative that keeps the numbering strict, a pre-step outside the chain that
+  loads these five tables, is question 36.
+- **A ledger of applied migrations.** Today only 011, 012 and 017 record themselves (in
+  `schema_version`). A new table `schema_migrations` (id, file, SHA-256, applied_at,
+  applied_by) is part of the contract; every new file (000, 018 and later) inserts its own
+  row at the end, with `ON CONFLICT DO NOTHING`, as 011 and 017 do for `schema_version`.
+  Files 001 to 017 cannot record themselves (they are immutable), so an existing database is
+  **adopted** once (section 5).
+
+#### 5. How a migration is applied to a real database
+
+The files are now inside an installed package. Applying is done by a person with a
+privileged role: the **table owner** (the migrations create and alter tables), as today.
+
+| Need | How (names proposed) |
+|---|---|
+| See where a database stands | `schema_status(con)` (read-only): the recorded `calib_schema` version, the ledger, and the list of **pending** migrations in order |
+| List the files | `schema_migration_files()` returns the paths of the installed migrations (and of the pending ones when given a connection) |
+| Apply with a documented command, no R function | `Rscript -e 'cat(curveRcore::schema_migration_files(pending = TRUE), sep = "\n")'` lists the pending files, and each is run with `psql -v ON_ERROR_STOP=1 -f <file>` as the table owner, in order; each file records itself in the ledger |
+| Apply with the function | `migrate_schema(con, to = "latest", dry_run = TRUE)` prints what it would run; with `dry_run = FALSE` it applies the pending files in order, one transaction per file (the files already carry `BEGIN` and `COMMIT`), stops at the first error, and checks the ledger. It refuses to run as a role without the rights. Whether the files can be run through DBI in one call, or are better sent to `psql`, is a Hypothesis settled when it is written (question 36) |
+| Adopt an existing database | `adopt_schema(con)` runs once on a database that was migrated by hand: it checks, by introspection (`check_schema`) and the recorded `schema_version`, that migrations 001 to 017 are in effect, and records 001 to 017 (and 000, a no-op there) in the ledger. It refuses if the checks fail |
+
+**Existing install:** adopt once, then `schema_status`, then apply the pending files (018 and
+later) with either method, as the table owner, **before** the worker image that needs them
+rolls (as the build workflow's comments say today). **New install:** the core schema
+(prerequisites), then the snapshot (`psql -f` the installed file, or `calib_schema_sql()`
+piped to `psql`), which already contains the end state and the ledger rows, then the seed;
+**the numbered migrations are not run on a new database**. The baseline of a new install is
+the snapshot. Where the command runs (the PostgreSQL image has no R, but `psql -f` on a path
+needs the installed package on that machine) remains **question 33**.
+
+**Documents that change.**
+
+| Document | Change |
+|---|---|
+| `i-spi-compute/DEPLOYMENT.md` (7 mentions, steps in sections 8 and 12.2) | "Apply `calib_schema_v1.sql`, then the numbered migrations" becomes the two paths above, with the curveRcore tag from the pin |
+| `i-spi-compute/worker/migrations/README.md` | A pointer to curveRcore and the moved-from tag; no files |
+| `i-spi-deployment/db/20_calib_schema.sql` (a verbatim copy of the old file at v0.7.1, already behind) and its README "Updating" step | The copy is deleted; the install sequence loads the snapshot of the pinned curveRcore tag (new install); `local/README.md` lines 81 to 82 (apply the release's migration from `i-spi-compute/worker/migrations`) say to run `schema_status` and `migrate_schema` (existing install) |
+| `deploy_ispi` vendored baseline and test-deployment notes | Same command |
+
+#### 6. Tests in curveRcore that need a Postgres
+
+| Item | Handling |
+|---|---|
+| CI | A GitHub Actions job with a Postgres **service container** (for example version 16, pinned); the tests read the connection from environment variables |
+| Local runs | Each test that needs a database starts with a helper `skip_if_no_pg()` that skips when no Postgres (or no `psql` and `pg_dump`) is found, so `devtools::test()` passes on a machine without one; the registry-only tests need no database |
+| What runs against the database | The scratch build from the migrations; the drift test of the snapshot; the contract-against-snapshot test; `check_schema()` accepting and rejecting declared subsets; `adopt_schema()` and `migrate_schema()` on a database built to the state before 018 |
+| Installed-package case | The tests that read `inst/sql` use `system.file`, so they also run against an installed package |
+| Cost | The job runs the full chain for each pull request (Hypothesis: seconds to a minute) |
+
+#### 7. Effect on every repository that references the migrations or the schema file
+
+Searched for `worker/migrations`, migration numbers and the schema file names (Shown).
+
+| Repository and file | What references it | After the change |
+|---|---|---|
+| `i-spi-compute` `worker/migrations/*.sql` (16 files), `db/calib_schema_v1.sql`, `bayes_keying_migration.sql` | The files themselves | Moved to curveRcore; compute keeps a README pointer. Its own git history is not rewritten |
+| `i-spi-compute` `tag_i-spi-compute_v1.7.1.sh`, `v1.8.0`, `v1.8.1`, `v1.8.2` | Check with `git cat-file -e "$REF:worker/migrations/017_..."` and print "run worker/migrations/017..." | Past scripts stay as history. Later tag scripts check the curveRcore tag and tell the owner to run `schema_status` and `migrate_schema` |
+| `i-spi-compute` `.github/workflows/build-worker.yml` | 8 comment lines "REQUIRES migration NNN" | Comments only: later versions say "curveRcore migration NNN"; the CI gains the check job of section 3 |
+| `i-spi-compute` `worker/worker.Dockerfile`, `worker/flatten_and_save.R`, `worker/worker_curveR.R`, `worker/backfill_point_estimates.R` | Comments and one error message ("apply migration 011 first") | Message and comments name curveRcore |
+| `i-spi-compute` `worker/tests/e2e_*_pg.R` and `.sh` | Build a database from the core file and `worker/migrations` | Call `build_scratch_schema()` of the pinned curveRcore |
+| `i-spi-compute` `DEPLOYMENT.md`, `README.md`, `dev/repo_layout.txt`, `dev/*.k8s.yaml` | Instructions and layout notes | Section 5 table |
+| `k8s-madi` `preprod-rcikube6/i-spi-compute.k8s.yaml` | One comment "(worker/migrations/ up to 017)" | Comment updated at the next bump |
+| I-SPI (app) `CHANGELOG.md`, `src/*.R` comments, `src/help/schema/*.yaml`, `tag_i-spi_v1.7.0.sh`, `v1.8.0` | Migration numbers in text and comments; no executable use found | No change needed; the numbers stay true because the file names keep them |
+| `i-spi-deployment` `local/README.md`, `NEWS.md`, `db/MANIFEST.md`, `db/20_calib_schema.sql` | Instructions to apply `worker/migrations`; a copy of the schema at v0.7.1 | Section 5 table |
+| `curveRcore` `calib_*_SPEC.md`, `NEWS.md` | Migration numbers; the old file name | SPEC reworded; NEWS is history |
+| `deploy_ispi` | None found for the migrations; a vendored baseline file | Section 5 table |
+
+#### 8. Coverage of the contract: incremental
+
+The contract object does not have to describe the whole schema, because the snapshot is the
+complete description. A dependent can declare only what the object covers, so the object
+grows as dependents declare columns.
+
+| Stage | Tables | Coverage |
+|---|---|---|
+| First | The 8 new diagnostics tables and the ledger `schema_migrations` | full |
+| Second | The five tables created by 000 (`calib_draws`, `calib_hyperparam`, `calib_fit_diag`, `calib_standards`, `calib_blanks`) | full (`calib_standards` extends its existing 34 described columns) |
+| Third | The tables the patterns read: `calib_run`, `calib_fit`, `calib_param`, `calib_gate`, `calib_loo`, `calib_diagnostics`, `calib_samples`, and the settings tables the cascade reads | the columns the engine reads, declared by `curveRpatterns` |
+| Already covered | `calib_weights`, `calib_weights_fit`, `calib_controls`, `control_reference` | full, moved into the registry unchanged |
+| Later releases | Each other table, as a dependent declares columns of it | one group per release |
+| External prerequisites | `curve_lookup`, `xmap_header` and other tables and views the patterns read that no calib migration creates | declared in `uses` as external: checked for existence and the columns used, never created |
 
 What the patterns read (Shown, from `fit_diag_fetch`): `curve_lookup`, `xmap_header`,
 `calib_run`, `calib_fit`, `calib_param`, `calib_gate`, `calib_loo`, `calib_hyperparam`,
 `calib_diagnostics`, `calib_standards`, `calib_samples`, `calib_blanks`, the settings tables
-and three standards summaries whose SQL (views or functions) was not traced. The fetch uses
-`t.*`, so the columns actually read are found from the engine's code, by a one-off audit
-(Hypothesis: small to medium work).
-
-#### 3. A fresh deployment: how a new database is built
-
-| Question | Answer |
-|---|---|
-| Which command builds the calib schema? | An exported function that returns the full ordered SQL: `Rscript -e 'cat(curveRcore::calib_schema_sql())' \| psql -v ON_ERROR_STOP=1 <database>`. Under X it **generates** the text from the object; under Y and Z it **returns the text of the installed snapshot** (which `psql -f` can also read directly, with `system.file("sql", "calib_schema.sql", package = "curveRcore")`). It contains the schema, sequences, tables in foreign-key order, constraints, indexes, the view and the `schema_version` rows |
-| What does it not create? | The external prerequisites (`curve_lookup`, `xmap_*`, the `*_unmasked` and `*_for_fit` views, `resolve_settings*`): the core schema, which `i-spi-deployment/db/10_ispi_core.sql` creates first |
-| Who owns it? | curveRcore owns the baseline; `i-spi-deployment` owns the install sequence (core schema, then this command, then the settings seed) and records the curveRcore tag it uses; `i-spi-compute` owns the migrations for existing databases |
-| New against existing databases | A new database runs the core schema and the baseline **only**: it already has the end state of migrations 001 to 018, which are not run. An existing database runs the migrations after the version recorded in `schema_version`. Both paths must reach the same state |
-| Proof that the paths agree | The CI builds database A from the prerequisites and migrations 001 to 018 and database B from the prerequisites and the baseline, and compares each with the contract and with each other by introspection |
-| Does a new install stay possible? | Yes, with R and curveRcore at the pinned tag on the machine that runs it (the accepted dependency). The deployment loader pipes SQL files into the PostgreSQL pod, whose image has no R, so the command runs on a machine or helper container that does (Hypothesis; question 33). Under Y and Z a database administrator can also load the installed file with `psql -f` without running R, once the package is installed |
-
-#### 4. The contract as functions (names proposed; the same under every option)
-
-| Function | What it returns or does |
-|---|---|
-| `calib_contract()` | The registry: for each table its name, kind (calib, external), coverage, writer, columns (name, type, nullable, default, key position, `added_in`, `removed_in`, description, model tag), table-level objects (primary key, foreign keys, unique constraints, checks, indexes), and for a `verbatim` or `subset` entry the text block |
-| `calib_contract_tables(scope = NULL)` | The tables, or the columns of the tables of one scope, in the shape of today's `weights_contract(table = ...)` |
-| `calib_schema_sql(tables = NULL, version = calib_schema_version())` | The full ordered SQL for the baseline, or for chosen tables (generated under X; read from the snapshot under Y and Z) |
-| `calib_migration_sql(from, to)` | The incremental SQL for everything added after `from` up to `to`, and the `schema_version` row; used to write migration 018 under X and Z |
-| `calib_check_use(use)` | A dependent passes the subset it uses (a named list: table to columns, optionally types). It checks, **without a database**, that each declared table and column exists in the installed contract with the same type and nullability |
-| `calib_check_database(con, use = NULL)` | Introspects a DBI connection (`information_schema` columns, types, nullability, primary and foreign keys) and compares it with the contract, for the declared subset or all described columns |
-
-`weights_contract()`, `point_estimates_contract()`, `posterior_columns()` and their
-validators stay exported and become views over the registry when their tables move into it.
-A dependent installs curveRcore at its pinned version, declares in code the subset `use`,
-and calls the two checks in its CI, so it fails **only when something it uses changes**.
+and three standards summaries whose SQL was not traced. The fetch uses `t.*`, so the
+columns actually read are found by a one-off audit of the engine's code (Hypothesis: small
+to medium work).
 
 **Versioning policy** (proposed; question 32). The pins today (Shown): the worker image pins
-curveRcore by **exact tag** (`ARG CURVERCORE_REF=v0.14.2`, `CURVERCORE_REF: v0.14.2`,
-resolved to a commit), and the packages declare a **minimum version** (`curveRcore (>= 0.9.0)`
-in curveRfreq, `(>= 0.14.1)` in curveRbayes, `(>= 0.2.0)` in curveRweights).
+curveRcore by **exact tag** (`ARG CURVERCORE_REF=v0.14.2`, `CURVERCORE_REF: v0.14.2`, resolved
+to a commit), and the packages declare a **minimum version** (`curveRcore (>= 0.9.0)` in
+curveRfreq, `(>= 0.14.1)` in curveRbayes, `(>= 0.2.0)` in curveRweights).
 
 | Change | Version step | Effect on dependents |
 |---|---|---|
-| Additive: a new table, a nullable column, an index | Minor step of `calib_schema` and curveRcore | Dependents with a minimum-version pin are unaffected until they need the new part; their declared subset is unchanged |
-| Breaking: a column dropped, renamed or retyped, a key changed, a nullable column made `NOT NULL` | Recorded with `removed_in` or a change note, marked BREAKING in `NEWS.md`; a major step once the schema is 1.0.0 (a minor step carries it while it is 0.x) | A dependent that declared the changed column fails its check until it is updated, which is intended; others are unaffected |
-| Images | Pin the exact tag | A new tag is a deliberate bump, with the migration applied first |
+| Additive: a new table, a nullable column, an index | A new migration; minor step of `calib_schema` and curveRcore | Dependents with a minimum-version pin are unaffected until they need the new part; their declared subset is unchanged |
+| Breaking: a column dropped, renamed or retyped, a key changed, a nullable column made `NOT NULL` | A new migration, marked BREAKING in `NEWS.md` and recorded with `removed_in`; a major step once the schema is 1.0.0 (a minor step carries it while it is 0.x) | A dependent that declared the changed column fails `check_schema` until it is updated, which is intended; others are unaffected |
+| Images | Pin the exact tag | A new tag is a deliberate bump, with the pending migrations applied first |
 | Packages | `DESCRIPTION` states the minimum version that introduced the part of the contract used | |
 
 **I-SPI.** The app needs no curveRcore at run time (Shown: no curveRcore function is called
@@ -533,56 +622,48 @@ and the image installs no curveR package), so decision 19 adds none and the app 
 pin curveRcore. Its tests do not read the schema file. Its schema help notes
 (`src/help/schema/*.yaml`) are a hand-copied view of the contract: question 31.
 
-#### 5. The three options for the schema file (question 20, open)
+#### 9. The release step in curveRcore 0.15.0 (first in the rollout)
 
-| | **X. Object only, SQL generated on demand, no static file** | **Y. Static generated snapshot built from the migrations; the object covers a growing subset checked against it** | **Z. Object is the source; the snapshot is generated from it and drift-tested** |
-|---|---|---|---|
-| Source of truth | The contract object | The migrations (history) for the whole schema; the object for what it covers | The contract object |
-| What ships in curveRcore | Registry and functions only; **`R/calib_schema.sql` removed** | `inst/sql/calib_schema.sql`, a versioned snapshot produced by building a scratch Postgres from the prerequisites and migrations 001 to 018 and dumping its structure; plus the registry subset | Registry and functions, and `inst/sql/calib_schema.sql` generated from them and checked in |
-| What dependents read | The functions | The snapshot with `system.file`, and the functions for the subset | The same as Y |
-| Needs the whole schema encoded in the object first | **Yes** (verbatim blocks allowed, the old file split by table) | **No**: the object starts with the diagnostics tables and grows | **Yes** (as X) |
-| Fixes the missing-migration problem | Migration 018 generated from the object | Needs a migration 018 written by hand for the five tables, because the snapshot is built from the migrations | Migration 018 generated from the object |
-| Reviewable SQL diff and `psql -f` without R | No | Yes | Yes |
-| Where the new tables are defined | Only the object | The migration (by hand) **and** the object (checked against the snapshot): two hand-kept descriptions again, held by a check | Only the object; the snapshot follows |
-| Drift protection | None needed for derived SQL (one source); the CI end-state check covers the migrations | The object is tested against the snapshot; the snapshot depends on migrations that live in another repository | A test that regenerating gives the same snapshot; the CI end-state check covers the migrations |
-| Release order | curveRcore first | Circular: the snapshot needs migration 018 from `i-spi-compute`, while `i-spi-compute` pins the curveRcore that ships the snapshot; broken only by building the snapshot in curveRcore from a pinned copy or checkout of the migrations (Hypothesis) | curveRcore first |
-| Effort | Highest: encode 22 tables before the file can go | Lowest now; highest later (two descriptions to keep in step) | Same as X, plus the generated file |
-| Risk | A new install and any reader of the schema needs R; the cut-over needs the old file's text proven equal to the generated text | The contract is not the single source; snapshot builds depend on a scratch Postgres and on the migrations being complete | A checked-in file that must never be edited by hand |
-
-**Proposal (proposed, not yet decided): Z.** It keeps one source, the object, and gives
-dependents and administrators a reviewable file through `system.file`, with drift caught by a
-test. X is the purest and acceptable if the owner wants no file at all. Y is quickest to start
-but makes the migrations the source of truth, leaves the contract a second description, and
-creates a release-order loop. Under any option the five-table gap is closed by migration 018.
-
-#### 6. The release step in curveRcore 0.15.0 (the parts common to every option)
+curveRcore **0.15.0** carries: migration `000` (the five tables), migration `018` (the eight
+new tables, the ledger and the card library tables), the moved migrations 001 to 017 with the
+manifest, the snapshot, the contract object and the exported functions.
 
 | Step | Action |
 |---|---|
-| 1 | Add `R/calib_contract.R` (registry, generator or reader, checks) and `R/diag_contract.R` (the eight new tables) and the five full definitions; move the covered tables in |
-| 2 | Replace the file-reading tests with registry tests (the new tables' SQL parses and matches the registry; `calib_check_use()` accepts a valid subset and rejects a missing or retyped column; the validator rejects a missing column, a wrong type and an unknown `level`) |
-| 3 | Reword the comments, the three Rd pages (regenerate with roxygen) and the two SPEC files; add `calib_diag_SPEC.md` |
-| 4 | Do what option 20 requires with the file: X, delete `R/calib_schema.sql` after a one-off equivalence check by hand against the old file at the previous tag (`git show v0.14.2:R/calib_schema.sql`, not committed as a fixture); Z, move the file to `inst/sql/` as generated output with a regeneration test; Y, build the snapshot by the scratch-database procedure |
-| 5 | **Document every exported function and add each to `_pkgdown.yml`** (`calib_contract`, `calib_contract_tables`, `calib_schema_sql`, `calib_migration_sql`, `calib_check_use`, `calib_check_database`, and the validator of the diagnostics tables) in a "Calibration data contract" section. This is the lesson of `POSTERIOR_NOISE_MAX`, which was missing from `_pkgdown.yml` and failed the pkgdown check: run `pkgdown::check_pkgdown()` before the pull request and wait for the CI pkgdown result before tagging |
-| 6 | `calib_schema_version()` becomes **0.9.0**; package version **0.15.0**; `NEWS.md` names the eight tables and the new functions and, for X and Z, says that `R/calib_schema.sql` moved or went, marked **BREAKING for anything that read the file from the repository** (the deployment repository's copy and the compute end-to-end scripts), which are updated before their next releases |
-| 7 | Tag with the release script, run by the owner |
+| 1 | Move the migrations: `inst/sql/migrations/001_*` to `017_*` byte for byte, with `MANIFEST.csv`; remove `R/calib_schema.sql` after the snapshot exists |
+| 2 | Write `000` and `018`; each records itself in the ledger |
+| 3 | Write the scratch-build and snapshot scripts; build the snapshot; **prove equivalence by hand once**: the snapshot's tables equal the old file's tables at the previous tag (`git show v0.14.2:R/calib_schema.sql` against the snapshot, compared by introspection, not committed as a fixture) |
+| 4 | Write the registry and the functions of section 3; replace the file-reading tests with the Postgres tests of section 6 and the registry tests (the validator rejects a missing column, a wrong type and an unknown `level`; `check_schema` accepts a valid subset and rejects a missing or retyped column) |
+| 5 | Reword the comments, the three Rd pages (regenerate with roxygen) and the SPEC files; add `calib_diag_SPEC.md` |
+| 6 | **Document every new exported function and add each to `_pkgdown.yml`**: `calib_contract`, `calib_contract_tables`, `calib_schema_sql`, `check_schema`, `build_scratch_schema`, `schema_status`, `migrate_schema`, `adopt_schema`, `schema_migration_files`, and the validator of the diagnostics tables, in a "Calibration schema, migrations and contract" section. This is the lesson of `POSTERIOR_NOISE_MAX`, which was missing from `_pkgdown.yml` and failed the pkgdown check: run `pkgdown::check_pkgdown()` before the pull request and wait for the CI pkgdown result before tagging |
+| 7 | `calib_schema_version()` becomes **0.9.0**; package version **0.15.0**; `NEWS.md` names the migrations, the snapshot, the functions and the removal of `R/calib_schema.sql`, marked **BREAKING for anything that read the file from the repository** (the deployment repository's copy and the compute end-to-end scripts), which are updated before their next releases |
+| 8 | Tag with the release script, run by the owner; the migrations 001 to 018 and the snapshot are released with the tag, so the rollout needs no second repository for the schema |
 
-**How curveRcore stays free of the pattern logic.** It holds table definitions and the
-functions above: no detector, threshold, card text or rule, and no import of `curveRpatterns`
-(the dependency runs one way, as `curveRweights` depends on curveRcore). The result tables
-and the card library tables are structure; the rows of the card library (the cards,
-thresholds and topics) are written by the worker from `curveRpatterns`, so a card revision is
-a package release and a publish, with no curveRcore release. The contract checks the stable
-vocabulary of two columns (`level`: detected, indicated, not_detected, not_assessed;
-`severity`: info, warn, error) and does **not** list pattern ids or finding ids, which
-`curveRpatterns` validates against its own cards (Convention). `evidence_json`,
-`available_json`, `detail_json` and `card_json` are opaque to curveRcore.
+**How curveRcore stays free of the pattern logic.** It holds the migrations, the snapshot,
+the contract and the functions: no detector, threshold, card text or rule, and no import of
+`curveRpatterns` (the dependency runs one way, as `curveRweights` depends on curveRcore).
+The result tables and the card library tables are structure; the rows of the card library
+are written by the worker from `curveRpatterns`, so a card revision is a package release
+and a publish, with no curveRcore release. The contract checks the stable vocabulary of two
+columns (`level`: detected, indicated, not_detected, not_assessed; `severity`: info, warn,
+error) and does **not** list pattern ids or finding ids, which `curveRpatterns` validates
+against its own cards (Convention). `evidence_json`, `available_json`, `detail_json` and
+`card_json` are opaque to curveRcore.
 
 | Item | Proposal |
 |---|---|
 | Schema version | **0.9.0** (new tables, so a minor step, as 0.6.0 and 0.7.0 were) |
 | Package version | curveRcore **0.15.0** |
 | Spec | `calib_diag_SPEC.md`, as `calib_weights_SPEC.md` (ownership, keys, decisions) |
+
+#### 10. Options considered for question 20 (now decided: Y extended)
+
+| Option | Outcome | Reason |
+|---|---|---|
+| **X.** The contract object is the only source; the SQL is generated on demand; no static file | Not chosen | Needs all 22 tables encoded in the object before the file can go, and gives no reviewable or `psql`-ready file |
+| **Y, first form.** A snapshot built from the migrations, with the migrations left in `i-spi-compute` | Superseded | A release-order loop: the snapshot needed compute's migration 018 while compute pinned the curveRcore that ships the snapshot |
+| **Y extended (chosen).** Migrations, snapshot, contract and checks all in curveRcore | **Chosen** | One owner and one release; the snapshot is a derived, drift-tested artifact; dependents declare only what they use |
+| **Z.** The object is the source and the snapshot is generated from it | Not chosen | Needs the full schema encoded in the object first |
 
 ### Staleness
 
@@ -699,8 +780,9 @@ No detector, threshold or card text changes in this design.
 | App effect | Time the strip, tab and overview with a current run | Under 2 s (a target, Hypothesis) |
 | Existing readers of the bundles (decided) | Read a bundle with the new frames with the current JSON, RData and Excel readers and the documented import paths (the settings export/import, the R and Python readers the owner names) | No error; the unknown frames are ignored; the manifest lists them |
 | Fingerprint (build checklist) | The app-side fingerprint query returns the same value as the worker function on the same experiment, and its time is a small fraction of the fetch | Equal; time recorded. If the cost is not small, compare the run's `created_at` with the latest fit change stamp instead |
-| Contract and schema | curveRcore tests: the registry and the SQL of the new tables agree (per the option chosen in question 20); the validator rejects bad frames; `calib_check_use()` accepts a valid subset and rejects a missing or retyped column. Compute CI: build database A from the prerequisites and migrations 001 to 018 and database B from the prerequisites and the baseline, and compare each with the contract and with each other by introspection | Pass; no pattern id or rule text appears in curveRcore |
-| Roles (build checklist) | With the app role: read the diagnostics and card library tables, fail to write; with the worker role: write them | As stated; checked against the role plan |
+| Contract and schema (curveRcore CI, with a Postgres service container) | The scratch build from the migrations (000 to 018); the snapshot against a fresh build (drift); the contract object against a database built from the snapshot; the manifest hashes of the moved migrations; `check_schema()` accepting and rejecting declared subsets; `adopt_schema()` and `migrate_schema()` on a database built to the state before 018; the validator rejecting bad frames. Registry-only tests run without a database and the others skip when no Postgres is found | Pass; no pattern id or rule text appears in curveRcore |
+| Compute CI (build checklist) | Install the pinned curveRcore, start a Postgres service, `build_scratch_schema()` from the prerequisites and the installed migrations, then `check_schema(con, uses)` with the repository's declared subset | Passes; fails only when a declared table or column changes |
+| Roles (build checklist) | With the app role: read the diagnostics and card library tables, fail to write; with the worker role: write them; with the table owner: apply migrations | As stated; checked against the role plan |
 | Package documentation | The drift test of the generator (in the package); in the app, a test that the topic cache built from `calib_diag_topic` loads in the registry, titles are non-empty, ids resolve and the strip's link appears only when the topic exists | Pass |
 | Guides and references (section 9) | The fidelity check, the citation and reference two-way test, the link check, the style rules, and that every "Section N.M" in a card exists in the guides | As stated in section 9 |
 
@@ -1032,21 +1114,21 @@ the converted book, the largest single item.
 
 ## 10. Rollout in small releases
 
-curveRcore releases first (decision 11). The backfill finishes before the app release is
+**The order is curveRcore 0.15.0 first, then curveRpatterns, then compute pins it** (decisions 11 and 20; migrations and snapshot release with curveRcore, so there is no loop). The backfill finishes before the app release is
 relied on (decision 5). The guide and the website are a separate workstream (section 9).
 
 | Step | Repository | Content | Tag and release |
 |---|---|---|---|
 | 0 | I-SPI | Engine speed-up | v1.12.2 (merged) |
 | 0b | I-SPI | **Split `fit_diagnostics_report.R`** into the findings engine and the text builders, with no change of behaviour (decision 19, consequence 1); the text builders go to their own file, so the engine files can move unchanged | next patch, tagged by the owner |
-| 1 | **curveRcore** | The registry and functions of section 5 (`calib_contract()`, `calib_contract_tables()`, `calib_schema_sql()`, `calib_migration_sql()`, `calib_check_use()`, `calib_check_database()`); the eight new tables, the five tables no migration creates, and the covered tables moved in; the schema file as decided in question 20; `calib_schema_version()` 0.9.0; `calib_diag_SPEC.md`; man pages and **a `_pkgdown.yml` entry for every new exported function**; tests; `NEWS.md`. The pkgdown check is run, or its CI result awaited, before the tag | 0.15.0, by its release script, run by the owner |
-| 2 | **curveRpatterns** (new, **public**, AGPL-3.0-or-later) | Repository created with the suite's layout and `LICENSE`; engine, findings engine, fetch SQL, cards (with the P4 sentence), thresholds, generator, help topics and tests moved; fingerprint function; the publish step for the card library; a pkgdown site for the functions; release scripts. Imports curveRcore 0.15.0. The pre-publication checklist of section 9.9 is run before the repository is made public | `v0.1.0` by `tag_curveRpatterns_v0.1.0.sh`, run by the owner after the merge |
-| 3 | `i-spi-compute` | Migration 018 (the eight tables and the five tables no migration creates; applied by the owner with `psql` before the image rolls); the `patterns` script type with the `publish_rules` mode; second queue key and routing; automatic enqueue; API model and validation; the CI end-state check against the contract (section 8); pins of the new curveRcore and curveRpatterns tags in `worker.Dockerfile` and `build-worker.yml`; the `DEPLOYMENT.md` and end-to-end script changes of section 5 | next minor, tagged by the owner |
+| 1 | **curveRcore** (**first**) | **Migration `018`** (the eight new tables, the ledger and the card library tables); **migration `000`** (the five tables no migration creates); **migrations 001 to 017 moved** to `inst/sql/migrations` with the hash manifest; the **snapshot** `inst/sql/calib_schema.sql` with its drift test; the contract object and the functions of section 5 (`calib_contract()`, `calib_contract_tables()`, `calib_schema_sql()`, `check_schema()`, `build_scratch_schema()`, `schema_status()`, `migrate_schema()`, `adopt_schema()`, `schema_migration_files()`); Postgres tests in CI; `calib_schema_version()` 0.9.0; `calib_diag_SPEC.md`; man pages and **a `_pkgdown.yml` entry for every new exported function**; `NEWS.md`; `R/calib_schema.sql` removed. The pkgdown check is run, or its CI result awaited, before the tag | 0.15.0, by its release script, run by the owner |
+| 2 | **curveRpatterns** (new, **public**, AGPL-3.0-or-later) | Repository created with the suite's layout and `LICENSE`; engine, findings engine, fetch SQL, cards (with the P4 sentence), thresholds, generator, help topics and tests moved; fingerprint function; the publish step for the card library; a pkgdown site for the functions; release scripts. Imports curveRcore 0.15.0 (it declares its tables and columns in `schema_uses.R` and runs the same checks). The pre-publication checklist of section 9.9 is run before the repository is made public | `v0.1.0` by `tag_curveRpatterns_v0.1.0.sh`, run by the owner after the merge |
+| 3 | `i-spi-compute` | **Pins the new curveRcore and curveRpatterns tags** in `worker.Dockerfile` and `build-worker.yml`; removes the migration files (the README in `worker/migrations/` points to curveRcore); its CI installs curveRcore at the pin and runs `build_scratch_schema()` and `check_schema(con, uses)` with its declared subset (`schema_uses.R`); the `patterns` script type with the `publish_rules` mode; second queue key and routing; automatic enqueue; API model and validation; end-to-end scripts call `build_scratch_schema()`; `DEPLOYMENT.md` changes (section 5). The owner applies the pending migrations (`schema_status`, `migrate_schema` or `psql`, as the table owner) **before** the image rolls | next minor, tagged by the owner |
 | 4 | k8s-madi | Worker image bumps on the four tiers (committed locally, pushed by the owner); worker pods checked | |
 | 5 | backfill | Publish the rule version, then patterns jobs with `trigger = backfill` for existing experiments on the low key, project 17 and 50 first, and the experiments in active use | none |
 | 6 | I-SPI | Rehydration of stored rows; the **card library reader**, the text builders and the topic cache (**no `curveRpatterns`, no curveRcore, no new Dockerfile pin**); the warning states, the recompute button and the API client passed to the hosting modules; the queue box and the beside-the-warning summary (section 6); the post-job notification read from the stored run; the bundle frames, data dictionary and schema help notes | next minor, tagged by the owner |
 | 7 | k8s-madi | I-SPI image bump | pushed by the owner |
-| 7b | `i-spi-deployment` | The install sequence runs the baseline command at the pinned curveRcore tag in place of the copied schema file (section 5, item 3) | its next release |
+| 7b | `i-spi-deployment` | The install sequence loads the snapshot of the pinned curveRcore tag in place of the copied schema file (section 5, subsection 5) | its next release |
 | 8a | **curveRpatterns** | **The one-chapter Quarto prototype** (section 9.3), then the setup guide for the owner | none |
 | 8b | **curveRpatterns** | `v0.2.0`: the single book, references, website, Word and PDF generation, the fidelity, citation, link and style checks (section 9); the site goes public | `v0.2.0` |
 
@@ -1068,8 +1150,9 @@ Items that are checks, not decisions:
 | Roles | The worker role writes the diagnostics and card library tables; the app roles read only. Granted in migration 018 and checked against the role plan |
 | Deploy order | Covered by the warning states (section 5), decision 17 and section 10; verified by deploying to a non-production tier in that order |
 | Queue priority | The five checks of section 3 before any build |
-| curveRcore release | Every exported function is documented and listed in `_pkgdown.yml`; `pkgdown::check_pkgdown()` passes; the registry tests pass; the manifest test follows `calib_schema_version()`; the schema file handled as question 20 decides; `NEWS.md` names the tables and the functions |
-| Migration against the contract (CI in `i-spi-compute`) | The CI installs the pinned curveRcore, builds a scratch Postgres from the prerequisites and migrations 001 to 018 (A) and another from the baseline (B), and compares each with `calib_contract()` and with each other by `information_schema` introspection (`calib_check_database()`); the repository's declared subset is checked with `calib_check_use()`; any difference fails the build and names the table and column |
+| curveRcore release | Every exported function is documented and listed in `_pkgdown.yml`; `pkgdown::check_pkgdown()` passes; the registry and Postgres tests pass in CI; the snapshot equals a fresh build; the manifest hashes of 001 to 017 match; the manifest test follows `calib_schema_version()`; `NEWS.md` names the migrations, the snapshot and the functions |
+| Compute CI against the contract | In `i-spi-compute`: install the pinned curveRcore, start a Postgres service, `build_scratch_schema()` from the prerequisites and the installed migrations, `check_schema(con, uses)` with the declared subset; compute holds no schema logic and no migration files |
+| Existing database | `adopt_schema()` is run once on the live database after its checks pass; `schema_status()` then shows 018 as the only pending migration |
 | Worker image | `yaml`, `jsonlite`, `DBI` and the packages the engine needs are present; the image labels carry the pins |
 | App | The text builders are split from the engine (step 0b); the card library reader and the topic cache work; the help registry loads the cache folder (if not, change `help_utils.R`) |
 | Data dictionary | The new tables are in `CALIB_TABLE_ORDER` (results group), the data dictionary and the schema help notes, so the bundle manifest describes them |
@@ -1083,11 +1166,15 @@ Items that are checks, not decisions:
 |---|---|
 | A rule revision leaves rows not current until the backfill finishes, and the warning shows meanwhile | Decision 17: workers, publish, backfill, then the app |
 | The app is released before the backfill | Section 10 order; the warning states are the safety net, not the plan |
-| Several repositories must release in order (curveRcore, curveRpatterns, then compute and the app, and the deployment repository) | Section 10; each pin is checked by the drift test and the CI end-state check |
-| A change to a contract column needs a curveRcore release | Only structure is in curveRcore; pattern ids and rule text are not, so a new card needs none. The card library is data, so a card revision needs no curveRcore release either |
-| A migration drifts from the contract, or the migration chain is incomplete (five tables are created by no migration today) | The CI end-state check of section 11 and migration 018 |
-| The schema file is left undecided | Question 20; the release step of section 5 is written for every option |
+| Several repositories must release in order (curveRcore, curveRpatterns, then compute and the app, and the deployment repository) | Section 10; each pin is checked by the drift test and by compute's CI check |
+| Moving the migrations changes a file by accident | The hash manifest and its test: every moved file must equal its recorded SHA-256 |
+| The chain does not run on a scratch database (001 to 017 on tables already in their current shape; the prerequisites) | The first scratch build in curveRcore's CI tests it; migration 000 and the stub prerequisites are adjusted, never the moved files |
+| A new migration changes the schema but the snapshot is not regenerated | The drift test fails the build |
+| `adopt_schema()` marks migrations as applied on a database where they are not | It runs only after `check_schema` passes and the recorded version is read; it refuses otherwise |
+| A privileged role is needed to apply migrations | Applied by the table owner, as today; `migrate_schema()` defaults to a dry run |
+| A change to a contract column needs a curveRcore release | Pattern ids and rule text are not in curveRcore, so a new card needs none; the card library is data, so a card revision needs none either; a schema change always needs one, by design |
 | Missing `_pkgdown.yml` entries fail a site build | The lesson of `POSTERIOR_NOISE_MAX`: entries are added with the code and the check is run before the tag |
+| curveRcore's CI now needs a Postgres | A service container; local runs skip when none is found |
 | The two-key queue behaves differently from the documentation | The five checks of section 3; the dedicated tier as the fallback |
 | The report file split changes behaviour | Step 0b has no behaviour change and runs the existing tests |
 | Layer 3 is stored at the settings the worker saw | A settings change makes the run stale (decision 9) |
@@ -1096,23 +1183,25 @@ Items that are checks, not decisions:
 | Link rot in the reference list | Section 9.6 |
 | Quarto and its use in CI are untested here | The one-chapter prototype is the first build step |
 
-**Open questions.** Decisions 14 to 19 and 21 to 27 are in the table at the top. The open
-questions are the schema file (20, reopened by the owner) and the questions that the
-decisions raised (28 to 33). Every proposal is **proposed, not yet decided**.
+**Open questions.** Decisions 14 to 27 are in the table at the top (decision 20 is the schema
+owner). The open questions are 28 to 33, which the owner answers next, and 34 to 36, which
+decision 20 raised. Every proposal is **proposed, not yet decided**.
 
 | # | Question | Proposal (not yet decided) |
 |---|---|---|
-| 20 | **How the SQL for the calib schema is produced and where it lives.** **Open: options X, Y, Z** (section 5, item 5). **X:** the contract object is the only source and the SQL is generated on demand; no static file; `R/calib_schema.sql` is removed. **Y:** a static generated, versioned snapshot of the full current schema (`calib_schema.sql`) inside curveRcore, installed under `inst/sql` and read with `system.file` by dependents (no copies), produced by processing all migrations; the object covers a growing subset and is checked against it. **Z:** the object is the source; the snapshot is generated from it and drift-tested | **Z**: one source (the object) and a reviewable, `psql`-ready file for dependents and administrators, with drift caught by a test. X is the purest and acceptable if no file is wanted. Y is quickest to start but makes the migrations the source, leaves the contract a second description and creates a release-order loop. Common to all three: migrations 001 to 017 stay as history; migration 018 creates the five tables no migration creates; dependents keep no copy |
 | 28 | Licence of the guide **text** and the website content: AGPL-3.0-or-later (a software licence) for the whole repository, or a separate content licence for the prose (for example a Creative Commons licence) | Not decided here. State the choice in `LICENSE`, `DESCRIPTION`, the footer and the Downloads page, so a reader knows how the text may be reused |
 | 29 | In the single book, are Appendices A (status of features) and B (settings) one table each with an "applies to" column, or one appendix per part? And the book's title and edition label on the cover | One table each with the column; Appendices C and D per part. Title "Curve quality control guide", edition label = package version |
 | 30 | May aggregate figures from the I-SPI database (for example the counts of studies and curves behind the data sections) appear on a public site? | The owner decides before publication; if not, the counts are removed or replaced by ranges |
 | 31 | The app's schema help notes (`src/help/schema/*.yaml`, 20 tables) are a hand-copied view of the contract. How should they follow it? | Read them from a reference table that the worker writes when a schema version is published, the same mechanism as the card library (no copy in the app); later than v0.1.0 |
 | 32 | The versioning rule for contract changes (additive: minor; breaking: marked and, from 1.0.0, major; images pin an exact tag, packages a minimum version) and whether the schema moves to 1.0.0 at 0.9.0 | The rule of section 5; move to 1.0.0 once the first dependents have declared their subsets |
-| 33 | Where the baseline command (`calib_schema_sql()`) runs for a new install, since the PostgreSQL image has no R | A documented prerequisite machine or a helper container with R and curveRcore at the pinned tag, owned by `i-spi-deployment` |
+| 33 | Where the baseline and migration commands run, since the PostgreSQL image has no R and `psql -f` on an installed file needs the package on that machine | A documented prerequisite machine, or a helper container with R and curveRcore at the pinned tag, owned by `i-spi-deployment` |
+| 34 | The prerequisites for a scratch build in curveRcore's CI (`curve_lookup`, the `xmap_*` tables, views, the settings functions): a small stub written for the tests, or the core schema of `i-spi-deployment` fetched at a pinned tag | A stub, so curveRcore does not depend on the repository that depends on it; the stub holds only what the migrations and the contract need |
+| 35 | History of the moved files: copy with a commit message that names the source, or extract the history with `git filter-repo` so `git log` and `git blame` follow each file | Extract the history if it is clean (it keeps authorship and dates); otherwise copy and reference. In both cases the history stays in `i-spi-compute` |
+| 36 | The baseline for the five tables no migration creates: a new `000` that sorts before 001 (needed because 009 and 011 modify two of them), or a pre-step outside the numbered chain. And how `migrate_schema()` runs the files: through DBI or by calling `psql` | `000`, as one more immutable file; and `psql` for the apply step with the function as a wrapper that defaults to a dry run |
 
 ## 13. What was verified, and what could not be
 
-**Verified in the repositories** (read or counted; basis of question 20 and section 5):
+**Verified in the repositories** (read or counted; basis of decision 20 and section 5):
 
 | Statement | Status |
 |---|---|
@@ -1138,7 +1227,11 @@ decisions raised (28 to 33). Every proposal is **proposed, not yet decided**.
 | That the stored-fit tables carry change stamps usable as a fingerprint; the delete behaviour of the unit-curve foreign key | Not inspected |
 | Whether the API returns a job's `params` in its listing; how the Compute fits panel is gated by role | `list_jobs`, the status model and the gating were not read in full. The job record read has no owner field, so the queue summary identifies jobs by the session's own job ids and by their curve ids touching the experiment |
 | Decision 19: the size of the stored layer 3 detail; whether the text builders can be separated from the engine without shared helpers; whether the help registry can reload from a changing cache folder; whether the worker can publish the rules inside the normal run | Section 4 |
-| Question 20: which option the owner chooses; for Y, whether a snapshot can be built from the migrations in curveRcore's CI without the circular release order; for X and Z, that the old file's text can be split into registry blocks and proven equal to the generated text | Not tried |
+| Decision 20: that migrations 001 to 017 run cleanly, in order, on a database where the five tables of migration 000 already exist in their current shape; that the prerequisites can be stubbed with a few tables | Not tried; the README says every file is idempotent, and the first scratch build in curveRcore's CI tests it |
+| Decision 20: whether `pg_dump` output or catalogue introspection gives a snapshot text that is stable across Postgres versions; the cost of the Postgres CI job | Not tried |
+| Decision 20: whether the migration files can be run through DBI (RPostgres) in one call or must go through `psql` | Not tried (question 36) |
+| Decision 20: that migrations 001 to 017 are all in effect on the live database, so that `adopt_schema()` can record them; that the legacy `bayes_keying_migration.sql` is not needed by the calib tables | Inferred from the README ("Required") and the recorded versions; not checked against the live database |
+| Decision 20: that the history of the moved files can be extracted cleanly with `git filter-repo` | Not tried (question 35) |
 | Which columns the engine actually reads (the fetch uses `t.*`) and what the three standards summaries read | A one-off audit of the engine's code is needed |
 | That a database built from the migrations alone lacks the five tables, and that the deployment repository's copy lacks the 12 posterior columns | Inferred from the README and the version label; no scratch database was built |
 | That the curveRcore contract pattern extends cleanly to these tables | Read the weights and control contracts and the 0.6.0, 0.7.0 and 0.13.0 changes; not built |
