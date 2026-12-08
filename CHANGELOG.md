@@ -5,6 +5,22 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
+## v1.12.1 — Fix: the pattern engine was reported as not loaded in the running app
+
+In the running app the pattern cards strip said "The pattern engine did not run (The pattern engine
+(pattern_engine.R) is not loaded.)", and the Fit diagnostics report listed the patterns as not
+evaluated. The engine was loaded. The check that looks for its four functions passed `exists` straight
+to `vapply`, which searches only the global environment, while `app.R` sources the engine into the
+server's local environment. The unit tests source the files globally, so they did not show it.
+
+### Fixed
+- `.fd_patterns()` (`src/fit_diagnostics_report.R`) looks for the engine functions from inside the
+  function, so it finds them wherever the files were sourced. No detector, threshold, card or report
+  text is changed.
+- New test in `src/test-fit-diagnostics-report3.R`: a fresh R process sources the report and the
+  engine into a local environment, as `app.R` does, and checks that the engine is found. It fails on
+  v1.12.0 and passes with the fix.
+
 ## v1.12.0 — Pattern documentation generated from the cards
 
 The 19 pattern cards in `src/help/patterns` are now the single source of the pattern documentation
