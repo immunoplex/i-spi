@@ -219,12 +219,12 @@ test_that("Compare fits: the existing modes and their default are unchanged", {
   vals <- sub('.*value="([a-z_]+)"', "\\1", vals)
   expect_equal(vals, c(old, "overview"))
   expect_match(h, 'name="c-mode" value="plates" checked', fixed = TRUE)
-  # against origin/main: every old line is still there, in order, except the one
+  # against the v1.9.0 release (before the overview existed): every old line is still there, in order, except the one
   # visibility condition that now also excludes the overview; the rest is additions
   Sys.setenv(MSYS_NO_PATHCONV = "1")
-  src <- tryCatch(suppressWarnings(system2("git", c("show", "origin/main:src/std_curve_compare_module.R"),
+  src <- tryCatch(suppressWarnings(system2("git", c("show", "v1.9.0:src/std_curve_compare_module.R"),
                                            stdout = TRUE, stderr = FALSE)), error = function(e) NULL)
-  skip_if(is.null(src) || !any(grepl("stdCurveCompareUI", src)), "origin/main not available")
+  skip_if(is.null(src) || !any(grepl("stdCurveCompareUI", src)), "tag v1.9.0 not available")
   e <- new.env(parent = globalenv()); eval(parse(text = src), envir = e)
   lines_of <- function(x) strsplit(as.character(x), "
 ")[[1]]
