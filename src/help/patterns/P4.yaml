@@ -1,0 +1,168 @@
+id: P4
+title: Weak standard
+end: upper
+guide_section: Section 5, pattern P4
+summary: |-
+  The standard tops out low (below 10 times the blank); the plate reads at least 10 times higher
+first_checks:
+- |-
+  A pool of high-responding study samples that reaches the signal of the samples points to composition
+- |-
+  A standard-to-sample gap that changes between a monoclonal and a polyclonal reagent points to the reagent
+signature: |-
+  The top-to-blank ratio is below 10 (bead array) or below 5 (ELISA), and the weak-standard finding is raised; The plate reads 10 or more times higher than the top of the standard; Many samples lie above the standard, often for one feature (for example IgG2, IgG3 or IgG4) or for antigens for which the reference serum carries no assigned units, while other antigens on the same plate behave normally
+detector:
+  fn: detect_P4
+  assess: auto
+  needs:
+  - standards
+  - samples
+  - blanks
+  - header
+  not_assessed_when: |-
+    Platform is flow or ECL (measured, not judged), or no standard strength could be measured for the plate.
+  existing_findings:
+  - weak-standard
+  thresholds:
+  - name: very_weak_bead
+    source: FD_WEAK_THRESH$bead_array$very_weak
+    value: 5
+    label: |-
+      Top standard below this multiple of the blank on bead arrays: very weak
+  - name: weak_bead
+    source: FD_WEAK_THRESH$bead_array$weak
+    value: 10
+    label: |-
+      Top standard below this multiple of the blank on bead arrays: weak
+  - name: very_weak_elisa
+    source: FD_WEAK_THRESH$ELISA$very_weak
+    value: 3
+    label: |-
+      Top standard below this multiple of the blank on ELISA: very weak
+  - name: weak_elisa
+    source: FD_WEAK_THRESH$ELISA$weak
+    value: 5
+    label: 'Top standard below this multiple of the blank on ELISA: weak'
+  - name: above_info
+    source: FD_WEAK_THRESH$bead_array$above_info
+    value: 0.1
+    label: |-
+      Share of samples above the top standard (with the plate reading far higher)
+  - name: headroom_min
+    source: FD_WEAK_THRESH$bead_array$headroom
+    value: 10
+    label: |-
+      Plate maximum at least this multiple of the top standard: the standard is below the samples
+  - name: error_unit_share
+    source: FD_THRESH$weak_unit_share
+    value: 0.5
+    label: |-
+      Share of the plates of a fit unit that makes the finding an error (very weak) or a warning (weak)
+  distinguishable_from_data: false
+  not_assessed_note: |-
+    The checks that separate the mechanisms (a pool of high-responding samples, another reagent, another standard source, spiking, beads without antigen) need the bench or data I-SPI does not hold; I-SPI reports the pattern but not the mechanism.
+rows:
+  in_brief: |-
+    The standard levels off low, where many samples exceed it, while the plate reads far higher. The standard is at fault, and no change of curve model can repair it. Use a better standard, dilute the samples, and treat values above the standard as censored.
+  seen:
+  - |-
+    The top-to-blank ratio is below 10 (bead array) or below 5 (ELISA), and the weak-standard finding is raised
+  - |-
+    The plate reads 10 or more times higher than the top of the standard
+  - |-
+    Many samples lie above the standard, often for one feature (for example IgG2, IgG3 or IgG4) or for antigens for which the reference serum carries no assigned units, while other antigens on the same plate behave normally
+  mechanisms:
+  - text: |-
+      Composition of the standard: **shown** for IgG1 and **hypothesis** for IgG3. In I-SPI data the IgG1 standard was weak for diphtheria, polio and the pentamer only when the WHO pertussis antiserum was used, which carries no units for those antigens, and was sound with the in-house standard (Section 8.5). For IgG3 no comparison with another standard has been made (Section 9), so that the explanation is a hypothesis there. The comparison of standards is to be extended to the other subclasses, including IgG2. The subclass profile belongs to the person and not to the antigen, so that a pool can be low in IgG3 against every antigen while some samples are rich in it: in one published figure a pooled control gave about 50 to 80 MFI in IgG2, IgG3 and IgG4 on one bead, while one subject reached about 10,000 MFI in IgG3 (Brown et al. 2012, Figure 1C; values read from the figure)
+    labels:
+    - Shown
+    - Hypothesis
+    refs:
+    - Brown et al. 2012
+  - text: |-
+      Competition between subclasses: **hypothesis**. Abundant IgG1 might occupy most antigen sites and cap a minor subclass at its share of the serum. Brown et al. (2012) report that antibodies to the same site compete, but state the supporting data as not shown, and no source has tested competition between subclasses
+    labels:
+    - Hypothesis
+    refs:
+    - Brown et al. 2012
+  - text: |-
+      A detection reagent that reads the standard and the samples differently: **supported**. Howie et al. (2017) tested subclass reagents on recombinant antibodies of known type, read on red blood cells: both monoclonal anti-IgG3 reagents missed one IgG3 variant, and polyclonal anti-IgG3 reagents also detected two IgG1 variants at about 10% to 18% of the signal given by the correct target (stain index). Diluting the reagent did not remove the cross-reaction. A blind spot of a monoclonal reagent would make samples read lower, so it cannot by itself explain samples above a standard; a cross-reaction of a polyclonal reagent could raise the apparent IgG3 of samples rich in IgG1 (**hypothesis**)
+    labels:
+    - Supported
+    - Hypothesis
+    refs:
+    - Howie et al. 2017
+  - text: |-
+      Antibody that binds to the bead itself and adds signal in some samples: **shown** for the assay studied. In a bead assay for antibodies to pneumococcal polysaccharides, 33 sera that gave very high false-positive results (about 15 of every 1,000 sera tested) read between 905 and 18,674 MFI on beads that carried no antigen, against 38 MFI for a control serum, and a change of the bead buffer removed on average 99.7% of that signal (Pickering et al. 2010; one lot of one bead type, one laboratory and a small panel of sera)
+    labels:
+    - Shown
+    refs:
+    - Pickering et al. 2010
+  - text: |-
+      Antibody directed at something other than the target antigen, which inflates the reading of a serum: **shown** for the assay studied. In a bead assay for antibodies to pneumococcal polysaccharides, adding 2.5 µg/mL of a commercial mixture of competing antigens (CWPS-Multi) to the diluent of the standard serum lowered the highest signal of its seven-step dilution series from about 26,000 to about 13,500 MFI for serotype 4 and from about 32,000 to about 26,000 MFI for serotype 19F, and the levels below it fell by about half or more (McAlister 2023, Figure 3.12; values read from the figure). The thesis attributes the signal that was removed to cross-reacting antibodies against a contaminating cell wall polysaccharide and against other structures shared by polysaccharides of different serotypes, and it calls them non-specific in the legend of the figure; it does not say that they bind to the bead itself
+    labels:
+    - Shown
+    refs:
+    - McAlister 2023
+  - text: |-
+      That non-specific signal of either kind puts samples above the standard on the plates of this guide: **hypothesis**. Such signal adds to the reading of a sample, whereas a standard that carries less of it, for example a serum from which it has been removed, would level off lower. Neither paper compares samples with a standard in this way, and no analysis of I-SPI data has looked for it
+    labels:
+    - Hypothesis
+    refs: []
+  - text: |-
+      A difference of population: **supported**. Plikaytis et al. (1994) state that antibodies of the standard may bind differently from those of the samples, as commonly occurs when values for infants are read from curves built on diluted adult sera (an ELISA for antibodies to bacterial polysaccharides). That recently vaccinated or infected people differ from a pooled adult reference in subclass mix and affinity is reasoning of the I-SPI team (**hypothesis**)
+    labels:
+    - Supported
+    - Hypothesis
+    refs:
+    - Plikaytis et al. 1994
+  distinguish:
+  - |-
+    A pool of high-responding study samples that reaches the signal of the samples points to composition
+  - |-
+    A standard-to-sample gap that changes between a monoclonal and a polyclonal reagent points to the reagent
+  - |-
+    The same antigen weak with one standard source and sound with another points to the standard (Section 8.5)
+  - |-
+    Spiking IgG1 into the standard, if it lowers the IgG3 plateau, would point to competition (not yet tested)
+  - |-
+    The same samples read on a bead that carries no antigen: a high signal there points to binding to the bead itself. Pickering et al. (2010) found it in this way, with uncoupled beads of two types read in the same run (**shown** for that assay as a way of finding the effect; **hypothesis** that it will separate this mechanism on the plates of this guide)
+  - |-
+    A change of the bead buffer, or of the additives of the diluent, that lowers the signal of the samples points to binding to the bead. In the same study a change of bead buffer removed 99.7% of the signal on one bead type, 0.05% Tween 20 in the diluent raised it by about 40% (with the usual blocking buffer), and a reagent sold to remove heterophile antibodies lowered it by about 25%; pre-absorption of the serum in tubes made to remove heterophile antibodies had no effect (**shown** for that assay; **hypothesis** for these plates)
+  - |-
+    A fall of the signal of a serum when competing antigens are added to its diluent points to antibody that is not specific for the target (McAlister 2023, as described above; **shown** for that assay and **hypothesis** for these plates). A non-parallelism that disappears with greater dilution points the same way (Tu and Bennett 2017; pattern P8)
+  ispi_shows: |-
+    The weak-standard finding in the fit diagnostics (an error when half or more of the plates of a fit unit are very weak, a warning when half or more are weak) and the samples-above-standard finding, with a panel for each feature, antigen and standard source
+  response:
+  - |-
+    Changing the curve model or the fit settings cannot fix a weak standard. A value beyond the signal of the standard assumes that the samples behave like the standard, which is exactly what has failed
+  - |-
+    Use a standard richer in what is measured: a pool of high-responding study samples, or standards matched in subclass (Tu and Bennett 2017; McAlister et al. 2021)
+  - |-
+    Run the samples at a higher dilution so that they fall inside the signal range of the standard
+  - |-
+    For this feature and antigen, analyse the signal (MFI or OD) or relative values, and treat values above the standard as censored
+  - |-
+    Values inside the range are in arbitrary units relative to the standard, and are not comparable across features or antigens
+  - |-
+    Record which subclass reagents were used (monoclonal or polyclonal, and the catalogue number)
+  - |-
+    If a bead without antigen reads high for the same samples, treat the samples that read above the standard as not interpretable for that antigen until the blocking or the diluent has been changed and the samples have been run again (**hypothesis**; Pickering et al. 2010 removed the effect by a change of bead buffer in one assay)
+references:
+- text: Brown et al. 2012
+  help_id: data.results.weak_standard.lit.brown_2012
+- text: Howie et al. 2017
+  help_id: data.results.weak_standard.lit.howie_2017
+- text: Pickering et al. 2010
+- text: McAlister 2023
+  help_id: data.results.weak_standard.lit.mcalister_thesis_2023
+- text: Plikaytis et al. 1994
+  help_id: data.results.weak_standard.lit.plikaytis_1994
+- text: Tu and Bennett 2017
+  help_id: data.results.weak_standard.lit.tu_bennett_2017
+- text: McAlister et al. 2021
+  help_id: data.results.weak_standard.lit.mcalister_2021
+- text: 'I-SPI help: Weak standard'
+  help_id: glossary.weak_standard
+- text: 'I-SPI help: Weak standard (results note)'
+  help_id: data.results.weak_standard

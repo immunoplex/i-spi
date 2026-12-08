@@ -1,0 +1,89 @@
+id: L3
+title: Isolated dip
+end: lower
+guide_section: Section 5, pattern L3
+summary: |-
+  One dilute well lies far below its expected place when the plates are compared
+first_checks:
+- Examine the bead count for that region and well
+- |-
+  A pattern across several antigens in the same well, or along a row or column, points to a handling event
+signature: |-
+  One dilute well gives far less signal than the same dilution gives on the other plates (a median of 0.66 times). Of the wells flagged in the database, 45% are dips.
+detector:
+  fn: detect_L3
+  assess: auto
+  needs:
+  - standards
+  - other_plates
+  - settings
+  - run_params
+  not_assessed_when: |-
+    Low-end handling is none, low_end_sides is high only, or too few plates share the dilution series.
+  existing_findings:
+  - low-end-spike
+  - low-end-not-assessed
+  thresholds:
+  - name: low_end_sd
+    source: setting low_end_sd
+    value: 4
+    label: |-
+      Robust standard deviations from the other plates that flag a dilute well
+  - name: low_end_sides
+    source: setting low_end_sides
+    value: both
+    label: |-
+      Directions checked (a dip is found only when both are checked; the default)
+  - name: low_end_min_plates
+    source: setting low_end_min_plates
+    value: 6
+    label: |-
+      Plates sharing the dilution series that the cross-plate reference needs
+  - name: warn_share
+    source: code .fd_unit literal (not in FD_THRESH)
+    value: 0.25
+    label: |-
+      Share of the fit unit's curves with a flagged well that makes the finding a warning
+rows:
+  in_brief: |-
+    One well is far too low at the dilute end, most probably through a missed pipetting step or too few beads. Handle it as for L2.
+  seen:
+  - |-
+    One dilute well gives far less signal than the same dilution gives on the other plates (a median of 0.66 times). Of the wells flagged in the database, 45% are dips.
+  mechanisms:
+  - text: |-
+      Omission of a pipetting step, or incomplete addition of a reagent: **supported** (Matson et al. 2024 describe events along a row or a column, in a synthetic demonstration only)
+    labels:
+    - Supported
+    refs:
+    - Matson et al. 2024
+  - text: |-
+      A low bead count: **supported** (Hanley 2008 shows that counts vary widely and that some fall below the target; Maecker and Rosenberg-Hasson 2017 regard counts below 20 as unreliable, which is a rule of practice)
+    labels:
+    - Supported
+    refs:
+    - Hanley 2008
+    - Maecker and Rosenberg-Hasson 2017
+  - text: 'Loss or aggregation of beads: **hypothesis**'
+    labels:
+    - Hypothesis
+    refs: []
+  distinguish:
+  - |-
+    Examine the bead count for that region and well: if one region is low while the others in the same well are normal, the count is implicated
+  - |-
+    A pattern across several antigens in the same well, or along a row or column, points to a handling event
+  ispi_shows: |-
+    The well is flagged only if the setting allows both directions (the default). The stricter check within each curve is poor at finding dips
+  response:
+  - |-
+    As for L2. A dip lowers the floor, and with it the limit of detection, so it matters as much as a spike
+  plain_cells:
+  - seen
+  - response
+references:
+- text: Matson et al. 2024
+- text: Hanley 2008
+- text: Maecker and Rosenberg-Hasson 2017
+- text: 'I-SPI help: Low-end outlier'
+  help_id: glossary.low_end_outlier

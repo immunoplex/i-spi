@@ -1,0 +1,81 @@
+id: L1
+title: Clean floor
+end: lower
+guide_section: Section 5, pattern L1
+summary: Clean floor; the limit lies where precision ends
+first_checks:
+- |-
+  Report the limit of detection, the LLOQ and the reliable detection limit together with the data
+- |-
+  Give a sample that lies between the limit of detection and the LLOQ an interval and a probability, and not a constant
+signature: none of L2 to L10 detected
+detector:
+  fn: detect_L1
+  assess: auto
+  needs:
+  - standards
+  - blanks
+  - params
+  - samples
+  - other_plates
+  - samples_two_dilutions
+  - settings
+  - run_params
+  not_assessed_when: |-
+    Any of L2 to L10 could not itself be assessed: then the floor is 'no fault found', not 'clean'.
+  existing_findings: []
+  thresholds:
+  - name: floor_ratio_max
+    source: guide Section 5, pattern L1
+    value: 1.2
+    label: Lowest standards within about 20% of the blank signal
+  distinguishable_from_data: false
+  not_assessed_note: |-
+    The guide has no checks to separate mechanisms; a clean floor has no competing mechanisms to separate.
+rows:
+  in_brief: |-
+    A normal floor. The limit is a property of the assay; report it and correct nothing.
+  seen:
+  - |-
+    The most dilute standards lie within about 20% of the blank signal and agree across plates. The fitted floor lies at the blank. The LLOQ lies where the precision profile crosses the chosen threshold.
+  mechanisms:
+  - text: |-
+      The floor is reached, and the noise of the assay there is small (**shown**; in projects 17 and 50, the lowest standard gives 1.02 times the blank signal, with a middle half from 0.94 to 1.06)
+    labels:
+    - Shown
+    refs: []
+  - text: |-
+      The LLOQ is a limit on precision and not a limit on the floor: precision falls as the curve flattens (**shown**; Belanger et al. 1996; O'Connell et al. 1993; Giltinan and Davidian 1994)
+    labels:
+    - Shown
+    refs:
+    - Belanger et al. 1996
+    - O'Connell et al. 1993
+    - Giltinan and Davidian 1994
+  - text: |-
+      The variability of the signal is greatest at high dilutions, where the signal is low: **shown** in 45 runs over three years, without an effect on the concentrations assigned to the standards and controls (McAlister et al. 2021); low-intensity measurements also varied more in the multiplexed subclass assay of Brown et al. (2012)
+    labels:
+    - Shown
+    refs:
+    - McAlister et al. 2021
+    - Brown et al. 2012
+  distinguish: []
+  ispi_shows: |-
+    The floor at the blank; limits of detection and quantification defined; no flags for isolated wells; samples assigned to the low-end classes according to their position
+  response:
+  - |-
+    Report the limit of detection, the LLOQ and the reliable detection limit together with the data
+  - |-
+    Give a sample that lies between the limit of detection and the LLOQ an interval and a probability, and not a constant (Section 7)
+  plain_cells:
+  - seen
+references:
+- text: Belanger et al. 1996
+- text: O'Connell et al. 1993
+- text: Giltinan and Davidian 1994
+- text: McAlister et al. 2021
+  help_id: data.results.weak_standard.lit.mcalister_2021
+- text: Brown et al. 2012
+  help_id: data.results.weak_standard.lit.brown_2012
+status_note: |-
+  Raised only as the absence of the other lower-end patterns (L2 to L10); the engine does not report it as a finding of its own (design section 11). It can be claimed only for the patterns that were assessed.

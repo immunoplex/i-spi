@@ -1,0 +1,81 @@
+id: L10
+title: No dose response at the low end, or a weak series
+end: lower
+guide_section: Section 5, pattern L10
+summary: |-
+  There is no dose response at the low end, or the whole series is weak
+first_checks:
+- See the upper-end guide (pattern P4)
+- Report the plate as signal only, or rebuild the standard
+signature: |-
+  The whole dilution series is flat or very weak: the standard never rises far above the blank. Only 5% of flagged curves have a signal range below 0.5 on the logarithmic scale, and masking does not correct them. An example is one IgG4 antigen of project 50.
+detector:
+  fn: detect_L10
+  assess: auto
+  needs:
+  - standards
+  - blanks
+  - diagnostics
+  - header
+  not_assessed_when: Platform is flow or ECL (not judged).
+  existing_findings:
+  - weak-standard
+  thresholds:
+  - name: signal_range_log10
+    source: guide Section 5, pattern L10
+    value: 0.5
+    label: |-
+      Signal range of the series below this on the log10 scale (descriptive: 5% of flagged curves)
+    status: accepted by owner (guide value)
+  - name: very_weak_bead
+    source: FD_WEAK_THRESH$bead_array$very_weak
+    value: 5
+    label: Top standard below this multiple of the blank on bead arrays
+  - name: very_weak_elisa
+    source: FD_WEAK_THRESH$ELISA$very_weak
+    value: 3
+    label: Top standard below this multiple of the blank on ELISA
+  distinguishable_from_data: false
+  not_assessed_note: |-
+    The guide has no checks of its own and refers to P4; separating a weak standard from a mismatched one needs another standard source or the bench.
+rows:
+  in_brief: |-
+    The series is flat or weak, so the standard is at fault. See the upper-end guide.
+  seen:
+  - |-
+    The whole dilution series is flat or very weak: the standard never rises far above the blank. Only 5% of flagged curves have a signal range below 0.5 on the logarithmic scale, and masking does not correct them. An example is one IgG4 antigen of project 50.
+  mechanisms:
+  - text: |-
+      A standard serum that contains little of the analyte, or a mismatched standard: **shown** for IgG1 and **hypothesis** for IgG3 against the pertussis reference serum (upper-end guide; the comparison is to be extended to the other subclasses, including IgG2)
+    labels:
+    - Shown
+    - Hypothesis
+    refs: []
+  - text: |-
+      A pooled control that is strong in one subclass and near the floor in others, while single donors read far higher: **shown** for one bead (Brown et al. 2012, Fig. 1C; values read from the figure)
+    labels:
+    - Shown
+    refs:
+    - Brown et al. 2012
+  - text: |-
+      A difference between a calibrator and the samples that depends on concentration is called noncommutability, and a material used diluted must be judged as diluted (Miller et al. 2018; **convention**); one plate cannot decide it
+    labels:
+    - Convention
+    refs:
+    - Miller et al. 2018
+  distinguish: []
+  ispi_shows: |-
+    The weak-standard finding in the fit diagnostics; no meaningful LLOQ
+  response:
+  - |-
+    See the upper-end guide (pattern P4). Report the plate as signal only, or rebuild the standard
+  plain_cells:
+  - seen
+  - response
+references:
+- text: Brown et al. 2012
+  help_id: data.results.weak_standard.lit.brown_2012
+- text: Miller et al. 2018
+  help_id: data.results.weak_standard.lit.ifcc_part1_2018
+- text: 'I-SPI help: Weak standard'
+  help_id: glossary.weak_standard

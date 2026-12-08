@@ -1,0 +1,133 @@
+id: L9
+title: Samples at high dilution do not behave like the standard
+end: lower
+guide_section: Section 5, pattern L9
+summary: Samples at high dilution read differently from the standard
+first_checks:
+- Run the samples at two dilutions
+- |-
+  A bead without antigen, in the same well, that also reads high
+signature: |-
+  The standard behaves well, but a sample at a high dilution reads higher or lower than its reading at a lower dilution would predict, or the same sample gives different concentrations at two dilutions after correction for dilution.
+detector:
+  fn: detect_L9
+  assess: partial
+  needs:
+  - samples_two_dilutions
+  - samples
+  - standards
+  not_assessed_when: No sample of the fit unit was read at two dilutions.
+  existing_findings: []
+  thresholds:
+  - name: pair_gap_log10
+    source: guide Section 5, evidence paragraph after pattern L9
+    value: 0.15
+    label: |-
+      More dilute reading above the more concentrated reading by more than this on the log10 scale (a factor of about 1.4), both readings quantified
+    status: accepted by owner
+  - name: cv_replicates
+    source: |-
+      guide Section 5, pattern L9 (Plikaytis et al. 1994; convention)
+    value: 0.15
+    label: |-
+      Coefficient of variation between replicates of one dilution (published acceptance rule)
+  - name: cv_dilutions
+    source: |-
+      guide Section 5, pattern L9 (Plikaytis et al. 1994; convention)
+    value: 0.2
+    label: |-
+      Coefficient of variation across at least three dilutions (published acceptance rule)
+  - name: pair_unit_share
+    source: convention
+    value: 0.25
+    label: |-
+      A fit unit is flagged when this share of its pairs (or more) exceed the gap; Convention
+    status: accepted by owner
+  - name: pair_min_pairs
+    source: convention
+    value: 10
+    label: '... and it holds at least this many pairs; Convention'
+    status: accepted by owner
+  - name: pair_lloq_band_log10
+    source: convention
+    value: 0.5
+    label: |-
+      More dilute reading within this many log10 of the LLOQ: L9; otherwise P8; Convention
+    status: accepted by owner
+  distinguishable_from_data: false
+  not_assessed_note: |-
+    The checks (two dilutions, recovery of a known addition, a bead without antigen) need the bench or data I-SPI does not hold; I-SPI reports the pattern but not the mechanism.
+rows:
+  in_brief: |-
+    Samples at high dilution do not agree with the standard. Run them at two dilutions and report them as censored.
+  seen:
+  - |-
+    The standard behaves well, but a sample at a high dilution reads higher or lower than its reading at a lower dilution would predict, or the same sample gives different concentrations at two dilutions after correction for dilution.
+  mechanisms:
+  - text: |-
+      Non-specific binding of antibody to the beads, which raises low readings: **shown** in serological assays (Pickering et al. 2010, on uncoupled beads; van Gageldonk et al. 2011, where it depended on the coupled antigen and was reduced by a change of antigen and of buffer additives); on a control bead the background was higher in serum than in sodium-heparin plasma, **shown** in one cytokine-assay study (Rosenberg-Hasson et al. 2014, eight donors; other anticoagulants were not tested)
+    labels:
+    - Shown
+    refs:
+    - Pickering et al. 2010
+    - van Gageldonk et al. 2011
+    - Rosenberg-Hasson et al. 2014
+  - text: |-
+      Differences of diluent that change the results at low concentration: **shown** (van Gageldonk et al. 2008, where a buffer with Tween-20 and bovine serum albumin improved the low-concentration region, mainly by reducing overestimation, and results at 1/200 and 1/4000 dilution agreed within a coefficient of variation of 20%)
+    labels:
+    - Shown
+    refs:
+    - van Gageldonk et al. 2008
+  - text: |-
+      Dilution curves that are not parallel to the standard: **supported** (Plikaytis et al. 1994, whose example with a sample slope below the standard slope gives concentrations that rise steadily toward the lowest signals, the direction seen in the project 17 data below; Tu and Bennett 2017, who treat a nonparallelism that disappears at greater dilution as a sign of non-specific binding; see the upper-end guide)
+    labels:
+    - Supported
+    refs:
+    - Plikaytis et al. 1994
+    - Tu and Bennett 2017
+  - text: |-
+      Disagreement between two dilutions of the same sample, in real data: **shown** for the counts and **hypothesis** for the cause (the description, with the numbers and the caution, follows this card)
+    labels:
+    - Shown
+    - Hypothesis
+    refs: []
+  - text: |-
+      A rise in recovery with dilution appears in an example figure of a guideline on dilution (Clinical and Laboratory Standards Institute 2018, EP34, public preview only: recovery about 111% to 119% at 10% specimen content and 126% to 146% at about 5%, against limits of 85% to 115%); the cause is not given: **supported**
+    labels:
+    - Supported
+    refs:
+    - Clinical and Laboratory Standards Institute 2018
+  - text: |-
+      A reagent for one antibody subclass that also recognises another subclass raises readings in samples rich in that subclass: **hypothesis** for bead arrays (Howie et al. 2017 found that a polyclonal anti-IgG3 reagent stained some IgG1 variants at about 10% to 18% of its IgG3 signal (stain index) and that titration did not remove it, in recombinant antibodies on red cells)
+    labels:
+    - Hypothesis
+    refs:
+    - Howie et al. 2017
+  distinguish:
+  - |-
+    Run the samples at two dilutions: disagreement points to the matrix or to a lack of parallelism; if it disappears at greater dilution, non-specific binding is likely (Tu and Bennett 2017)
+  - |-
+    A bead without antigen, in the same well, that also reads high
+  ispi_shows: |-
+    Nothing automatic: the classes and intervals treat the sample as if its dilution curve were parallel to the standard. Published acceptance rules ask for a coefficient of variation of 15% or less between replicates of one dilution and 20% or less across at least three dilutions (Plikaytis et al. 1994; **convention**); the same paper advises discarding readings below the lower limit, which is a rule for judging parallelism and not for reporting
+  response:
+  - Report the affected samples as censored
+  - Use a diluent matched to the samples
+  - |-
+    Test the recovery of a known addition at the low end (Section 6)
+  plain_cells:
+  - seen
+references:
+- text: Plikaytis et al. 1994
+  help_id: data.results.weak_standard.lit.plikaytis_1994
+- text: Pickering et al. 2010
+- text: van Gageldonk et al. 2011
+- text: Rosenberg-Hasson et al. 2014
+- text: van Gageldonk et al. 2008
+  help_id: data.results.weak_standard.lit.vangageldonk_2008
+- text: Tu and Bennett 2017
+  help_id: data.results.weak_standard.lit.tu_bennett_2017
+- text: Clinical and Laboratory Standards Institute 2018
+  help_id: data.results.weak_standard.lit.clsi_ep34
+- text: Howie et al. 2017
+  help_id: data.results.weak_standard.lit.howie_2017

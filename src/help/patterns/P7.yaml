@@ -1,0 +1,62 @@
+id: P7
+title: Sample past the peak (hook on the sample side)
+end: upper
+guide_section: Section 5, pattern P7
+summary: |-
+  Samples near the peak signal; results that disagree with other data
+first_checks:
+- Re-run the sample at a second, higher dilution
+- |-
+  Use the result from the dilution that falls on the rising part of the curve
+signature: |-
+  Usually nothing at a single dilution: the sample reads within the range. Warning signs are sample signals close to the peak signal of the standard, known high responders that read moderate, and results that disagree with other antigens, features or time points.
+detector:
+  fn: detect_P7
+  assess: manual
+  needs:
+  - samples
+  - standards
+  - grid
+  - samples_two_dilutions
+  not_assessed_when: |-
+    Always for samples read at one dilution: no sample-side hook flag exists (guide Appendix A: under evaluation).
+  existing_findings: []
+  thresholds: []
+  distinguishable_from_data: false
+  not_assessed_note: |-
+    Needs a second, higher dilution of the same sample, which single-dilution data do not hold; I-SPI cannot report this pattern for them.
+rows:
+  in_brief: |-
+    A sample whose true concentration lies past the peak of the curve can read too low without any flag. Re-run it at a second, higher dilution.
+  seen:
+  - |-
+    Usually nothing at a single dilution: the sample reads within the range. Warning signs are sample signals close to the peak signal of the standard, known high responders that read moderate, and results that disagree with other antigens, features or time points.
+  mechanisms:
+  - text: |-
+      A sample past the peak is read from the rising part of a curve that is monotone, and so reads too low: **shown** for hooked standards read back as if they were samples (none was within 0.15 of its known concentration on the logarithmic scale, and 59% to 64% were too low; Section 8.7), and **supported** for samples by Egner et al. (2016), who found falsely low results in a fluid-phase assay that were recovered by a further dilution. For bead-array samples it is **hypothesis**: no test on samples of known concentration has been made
+    labels:
+    - Shown
+    - Supported
+    - Hypothesis
+    refs:
+    - Egner et al. 2016
+  distinguish:
+  - |-
+    Re-run the sample at a second, higher dilution. After correction for dilution the two results should agree
+  - |-
+    A higher value at the higher dilution may indicate a sample past the peak, but it is also common for other reasons: in real data a more dilute reading that is higher than the more concentrated one is common even when both readings are in range, and is most probably non-parallelism (the paragraph below this card). The reading points to a hook only if the less dilute reading lies in the hook zone of its curve
+  ispi_shows: |-
+    Nothing for single dilutions; masking the standards does not protect these samples. A flag for samples in the hook zone is under evaluation and not available (Appendix A)
+  response:
+  - |-
+    Use the result from the dilution that falls on the rising part of the curve
+  - |-
+    For studies with many high responders, plan two dilutions of the samples from the start. In a bead assay for antibodies to malaria antigens, Vidal et al. (2018) found that individual responses of IgM, IgG1 and IgG3 were "of very different magnitudes", and so used at least two dilutions of each sample to increase the chance that one falls on the linear part of the standard curve; they kept one dilution for IgG2 and IgG4, whose responses were weak. They warn that serial dilutions must be tested to avoid out-of-range signals "or other difficulties like the prozone or hook effect", but show no data on a hook (**supported**: the authors' recommendation for that assay)
+  plain_cells:
+  - seen
+references:
+- text: Egner et al. 2016
+  help_id: data.results.weak_standard.lit.egner_2016
+- text: Vidal et al. 2018
+status_note: |-
+  No automatic detection exists. The guide says the flag for samples in the hook zone is under evaluation and not available (Appendix A); the engine reports 'not assessed'.

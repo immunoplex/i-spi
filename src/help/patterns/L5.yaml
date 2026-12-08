@@ -1,0 +1,77 @@
+id: L5
+title: The standard series stops above the blank
+end: lower
+guide_section: Section 5, pattern L5
+summary: The standard series stops well above the blank
+first_checks:
+- |-
+  Do the lowest samples on the plate give the same signal as the lowest standard, or less?
+- |-
+  Does the next lower dilution of the standard, if it is run, continue to fall?
+signature: |-
+  The lowest standard gives more than 1.2 times the blank signal (39% of bead-array curves; 11% give more than 5 times). Many samples read below the limit of detection.
+detector:
+  fn: detect_L5
+  assess: auto
+  needs:
+  - standards
+  - blanks
+  - params
+  - samples
+  - diagnostics
+  not_assessed_when: |-
+    No blank wells (the strength ratio then falls back on the lowest standard, which cannot be compared with itself).
+  existing_findings: []
+  thresholds:
+  - name: lowest_over_blank
+    source: guide Section 5, pattern L5
+    value: 1.2
+    label: Lowest standard above this multiple of the blank
+    status: accepted by owner (guide value)
+  - name: lowest_over_blank_strong
+    source: guide Section 5, pattern L5
+    value: 5
+    label: |-
+      Lowest standard above this multiple of the blank (the stronger case)
+    status: |-
+      accepted by owner (guide value); detected above this, indicated between the two (implementation choice)
+  - name: floor_at_bound
+    source: guide Section 5, pattern L5
+    value: lower asymptote at its bound
+    label: |-
+      Frequentist floor at its bound (31% to 41% of fits in the guide)
+    status: accepted by owner (guide value)
+rows:
+  in_brief: |-
+    The standard series stops above background. Extend the series, and read the share of samples below the limit of detection as "not reached".
+  seen:
+  - |-
+    The lowest standard gives more than 1.2 times the blank signal (39% of bead-array curves; 11% give more than 5 times). Many samples read below the limit of detection.
+  mechanisms:
+  - text: |-
+      The standard series ends before background is reached: **shown** as a pattern (Section 8), but not separated from a real floor
+    labels:
+    - Shown
+    refs: []
+  - text: |-
+      A background specific to a reagent that is higher than the blank: **not shown** (the blank wells of Vidal et al. 2018 went through every detection step and so already include the reagents; the authors chose reagents for a background below 300 MFI and discarded some for a higher background, without a comparison against the blank)
+    labels:
+    - not shown
+    refs:
+    - Vidal et al. 2018
+  distinguish:
+  - |-
+    Do the lowest samples on the plate give the same signal as the lowest standard, or less?
+  - |-
+    Does the next lower dilution of the standard, if it is run, continue to fall?
+  ispi_shows: |-
+    The frequentist floor at its bound in 31% (2 to 5 times the blank) to 41% (over 5 times) of fits; and 33% (Bayesian) to 54% (frequentist) of samples below the limit of detection when the series stops above 5 times the blank
+  response:
+  - Extend the dilution series by two or three levels
+  - |-
+    Until then, read the share below the limit of detection as "not reached" and not as "absent"
+  - Treat the lower asymptote as unresolved
+  plain_cells:
+  - seen
+references:
+- text: Vidal et al. 2018

@@ -3,7 +3,8 @@
 #
 # One button builds the diagnostics report for the selected experiment (see
 # fit_diagnostics_report.R), shows the verdict in plain language, previews the
-# full text and offers it as Markdown / JSON, for a person or an LLM to read.
+# full text and offers it as Markdown (three layers) / JSON / an LLM export (the
+# same report plus the full text of the pattern cards that fired).
 # Built on demand rather than on tab open: it reads seven result tables.
 # =============================================================================
 
@@ -61,6 +62,8 @@ fitDiagnosticsServer <- function(id, scope, pool, reload_trigger = NULL,
       if (is.null(n))
         return(shiny::div(class = "alert alert-success",
           shiny::icon("check"), " No problems detected in the stored fit diagnostics."))
+      # n$text is the short notice (pattern counts, or at most three short messages);
+      # the report's layer 2 lists the patterns and layer 3 the detail.
       shiny::div(class = if (identical(n$severity, "error")) "alert alert-danger" else "alert alert-warning",
         shiny::strong(if (identical(n$severity, "error")) "Problems found" else "Check these fits"),
         shiny::tags$ul(lapply(n$text, shiny::tags$li)))
@@ -79,6 +82,8 @@ fitDiagnosticsServer <- function(id, scope, pool, reload_trigger = NULL,
       shiny::div(style = "margin:6px 0;",
         shiny::downloadButton(ns("dl_md"), "Report (.md)", class = "btn-xs"),
         shiny::downloadButton(ns("dl_json"), "Report (.json)", class = "btn-xs"),
+        shiny::downloadButton(ns("dl_llm"), "LLM export (.md)", class = "btn-xs"),
+        shiny::checkboxInput(ns("include_cards"), "Include full pattern cards", value = TRUE),
         shiny::tags$button(type = "button", class = "btn btn-default btn-xs",
           onclick = sprintf("navigator.clipboard.writeText(document.getElementById('%s').innerText)", ns("preview")),
           shiny::icon("copy"), " Copy text"))
@@ -97,6 +102,13 @@ fitDiagnosticsServer <- function(id, scope, pool, reload_trigger = NULL,
     }
     output$dl_md   <- shiny::downloadHandler(filename = function() fname("md"),
       content = function(file) writeLines(text(), file, useBytes = TRUE))
+    # LLM export: the report with the full text of the cards that fired. The checkbox
+    # (default on) leaves the cards out; the export is self-contained either way.
+    output$dl_llm <- shiny::downloadHandler(filename = function() fname("llm.md"),
+      content = function(file) {
+        cards <- if (isFALSE(input$include_cards)) NULL else tryCatch(pattern_cards(), error = function(e) NULL)
+        writeLines(fit_diag_report_llm(rpt(), cards = cards), file, useBytes = TRUE)
+      })
     output$dl_json <- shiny::downloadHandler(filename = function() fname("json"),
       content = function(file) writeLines(as.character(fit_diag_report_json(rpt())), file, useBytes = TRUE))
 
@@ -152,4 +164,3 @@ fit_diag_weak_standard_panel <- function(ws) {
 
 # NA/NULL-safe default for the panel's counts.
 .fd_or_na <- function(x, default) if (is.null(x) || length(x) != 1L || is.na(x)) default else x
-

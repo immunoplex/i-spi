@@ -1,0 +1,110 @@
+id: L4
+title: Noisy low plateau
+end: lower
+guide_section: Section 5, pattern L4
+summary: |-
+  Several dilute wells scatter, and the floor moves from plate to plate
+first_checks:
+- |-
+  The bead count for each region and well: scatter that shrinks when more beads are read is count noise
+- |-
+  Replicate blank wells, and whether the blank agrees across plates
+signature: |-
+  Several dilute wells scatter, the lowest standards disagree, and the fitted floor moves from plate to plate. Examples in projects 17 and 50 are one IgG1 antigen of project 50 and the ADNP experiment of project 17.
+detector:
+  fn: detect_L4
+  assess: partial
+  needs:
+  - standards
+  - blanks
+  - params
+  - other_plates
+  - run_params
+  not_assessed_when: |-
+    No blank wells, or the low-end check could not be assessed (too few plates).
+  existing_findings:
+  - blank-spread
+  - low-end-spike
+  thresholds:
+  - name: blank_sd_frac
+    source: FD_THRESH$blank_sd_frac
+    value: 0.25
+    label: |-
+      Median blank standard deviation as a share of the lowest raw standard
+  - name: flagged_share
+    source: guide Section 5, pattern L4
+    value: 0.1
+    label: |-
+      Share of assessable curves with a flagged dilute well; the guide says 'often above 10%' (descriptive, not a rule)
+  - name: scatter_ratio
+    source: guide Section 5, pattern L4
+    value: 4
+    label: |-
+      Example in the guide: four times the typical scatter (descriptive, not a rule)
+  distinguishable_from_data: false
+  not_assessed_note: |-
+    The checks (bead count per region and well, replicate blanks, beads without antigen) need the bench or data I-SPI does not hold; I-SPI reports the pattern but not the mechanism.
+rows:
+  in_brief: |-
+    Several dilute wells scatter and the floor moves between plates. Check the number of beads and the blank wells, and treat the floor as unresolved.
+  seen:
+  - |-
+    Several dilute wells scatter, the lowest standards disagree, and the fitted floor moves from plate to plate. Examples in projects 17 and 50 are one IgG1 antigen of project 50 and the ADNP experiment of project 17.
+  mechanisms:
+  - text: |-
+      A background subtracted by the instrument at the level of single beads, together with a low bead count: the effect is **shown** in one model system (Jacobson et al. 2006: subtraction produced many zero values and a higher variance at low signal, and precision improved as more beads were read); the explanation, random counting noise in the subtracted background, is the authors' reasoning and was not tested, and is therefore **supported**
+    labels:
+    - Shown
+    - Supported
+    refs:
+    - Jacobson et al. 2006
+  - text: |-
+      A noisy or contaminated blank that pulls the floor: **shown** in simulation (Sanz et al. 2017); the blank signal differed between operators (Ubillos et al. 2018, **shown** for the operator only; the same study did not show an effect of coupling, temperature or washing on the blank level)
+    labels:
+    - Shown
+    refs:
+    - Sanz et al. 2017
+    - Ubillos et al. 2018
+  - text: |-
+      An antibody class (assay) with a higher background: **shown** descriptively (Vidal et al. 2018: blank wells read about 60 to 150 MFI for the IgG subclasses and IgM, and up to about 275 MFI for antigen-specific IgE; the class is confounded with the set of reagents)
+    labels:
+    - Shown
+    refs:
+    - Vidal et al. 2018
+  - text: |-
+      A reagent lot that raises background: **stated, not shown** (Vidal et al. 2018 report that secondary-antibody batches varied in activity, so that each new lot was titrated and tested for background; no data on lots are given)
+    labels:
+    - stated, not shown
+    refs:
+    - Vidal et al. 2018
+  - text: |-
+      Non-specific binding of antibody to the beads, which raises low readings: **shown** in serological assays (Pickering et al. 2010, on uncoupled beads, where a change to a different bead buffer, a commercial stabiliser without bovine serum albumin, removed 99.7% of it on average in one bead type; this is the effect of the buffer product as a whole, and it was not shown to be due to the absence of albumin; van Gageldonk et al. 2011, where sera without detectable antibody read about 0.004 to 0.02 IU/mL on toxin-coupled beads and about 0.001 to 0.008 IU/mL on toxoid-coupled beads, read from plots); that the antibody binds to the bead itself is the authors' interpretation
+    labels:
+    - Shown
+    refs:
+    - Pickering et al. 2010
+    - van Gageldonk et al. 2011
+  distinguish:
+  - |-
+    The bead count for each region and well: scatter that shrinks when more beads are read is count noise
+  - |-
+    Replicate blank wells, and whether the blank agrees across plates
+  - |-
+    A bead that carries no antigen, in the same well, that also reads high
+  ispi_shows: |-
+    A wide spread of the floor across plates; a floor that is not at the blank; often a share of flagged curves above 10% (for example, 38.5% of the assessable curves of the ADNP experiment of project 17, at four times the typical scatter)
+  response:
+  - Treat the floor as unresolved and read the limits with care
+  - |-
+    The Bayesian procedure combines information across plates and is more stable here
+  - |-
+    In the next run, use duplicates, read more beads and use a consistent blank
+  plain_cells:
+  - seen
+references:
+- text: Jacobson et al. 2006
+- text: Sanz et al. 2017
+- text: Ubillos et al. 2018
+- text: Vidal et al. 2018
+- text: Pickering et al. 2010
+- text: van Gageldonk et al. 2011

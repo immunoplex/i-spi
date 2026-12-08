@@ -1,0 +1,74 @@
+id: P6
+title: Deep hook, or no plateau after masking
+end: upper
+guide_section: Section 5, pattern P6
+summary: |-
+  A deep hook, or no plateau after masking (the upper asymptote at its bound)
+first_checks:
+- Treat the upper part of the curve as unresolved
+- |-
+  Report samples above the highest included standard as censored
+signature: |-
+  Three or more top levels are clearly affected; or, after masking, the remaining standards are still climbing. The upper asymptote lies at its bound, and the ULOQ is missing or very low. In project 17, for the IgG4 experiment, the asymptote was at its bound for 146 of 330 curves after masking by rule (64 under the earlier practice).
+detector:
+  fn: detect_P6
+  assess: auto
+  needs:
+  - standards
+  - params
+  - diagnostics
+  - run_params
+  - settings
+  not_assessed_when: Hook handling is none, or the curve has no hook record.
+  existing_findings:
+  - hook-unresolved
+  thresholds:
+  - name: levels_min
+    source: guide Section 5, pattern P6
+    value: 3
+    label: Three or more top levels affected
+  - name: hook_mask_max_levels
+    source: setting hook_mask_max_levels
+    value: 0
+    label: |-
+      Masking cap (0 = no cap); a stopped rule makes the hook unresolved
+  - name: upper_asymptote_at_bound
+    source: code .fd_unit, gate at_bound
+    value: d at bound after masking
+    label: Upper asymptote still at its bound on a hooked curve
+  distinguishable_from_data: false
+  not_assessed_note: |-
+    The guide has no checks to separate mechanisms, and the cause is as uncertain as for P5; I-SPI reports the pattern but not the mechanism.
+rows:
+  in_brief: |-
+    Three or more top levels are affected, or masking leaves a curve that is still rising. The upper range is unresolved; change the standard series and report the samples above the highest included standard as censored.
+  seen:
+  - |-
+    Three or more top levels are clearly affected; or, after masking, the remaining standards are still climbing. The upper asymptote lies at its bound, and the ULOQ is missing or very low. In project 17, for the IgG4 experiment, the asymptote was at its bound for 146 of 330 curves after masking by rule (64 under the earlier practice).
+  mechanisms:
+  - text: |-
+      The same as for P5, but the dilution series never captured the plateau before the hook began, so that masking leaves too little of the curve: **shown** as a pattern (Section 8.7); the cause of the hook is as uncertain as for P5
+    labels:
+    - Shown
+    refs: []
+  distinguish: []
+  ispi_shows: |-
+    The curve is flagged as "hook unresolved" when the guards or the cap stopped the rule, and the finding appears in the fit diagnostics. Some hooked points remain in the fit
+  response:
+  - |-
+    Treat the upper part of the curve as unresolved: do not trust the upper asymptote, the ULOQ or estimates close to them
+  - |-
+    Report samples above the highest included standard as censored
+  - |-
+    At the bench, redesign the series so that a plateau is captured below the hook, for example by starting at a higher dilution and adding levels between the peak and the next dilution (**hypothesis**; no source tests this; McAlister 2023 extended a series by further dilution steps and masked the plateau at the top when its top points levelled off, which concerned a plateau and not a hook)
+  - |-
+    Until a curve model that uses every standard is available (Appendix A), masking together with censoring is the safe course
+  plain_cells:
+  - seen
+references:
+- text: McAlister 2023
+  help_id: data.results.weak_standard.lit.mcalister_thesis_2023
+- text: 'I-SPI help: Hook effect'
+  help_id: glossary.hook_effect
+- text: 'I-SPI help: Hook unresolved'
+  help_id: glossary.hook_unresolved
