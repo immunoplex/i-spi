@@ -21,6 +21,7 @@ fitDiagnosticsUI <- function(id) {
                         class = "btn-primary"),
     shiny::uiOutput(ns("verdict")),
     shiny::uiOutput(ns("weak_standard")),
+    shiny::uiOutput(ns("pattern_help")),
     shiny::uiOutput(ns("actions")),
     shiny::uiOutput(ns("preview_ui")))
 }
@@ -75,6 +76,13 @@ fitDiagnosticsServer <- function(id, scope, pool, reload_trigger = NULL,
     output$weak_standard <- shiny::renderUI({
       r <- rpt(); if (is.null(r)) return(NULL)
       fit_diag_weak_standard_panel(r$weak_standard)
+    })
+
+    # Help topics of the patterns that fired (generated from the cards); nothing when there
+    # is none or the topics are not in the help registry.
+    output$pattern_help <- shiny::renderUI({
+      r <- rpt(); if (is.null(r)) return(NULL)
+      fit_diag_pattern_help_links(tryCatch(.fd_fired(r), error = function(e) character(0)))
     })
 
     output$actions <- shiny::renderUI({
@@ -160,6 +168,24 @@ fit_diag_weak_standard_panel <- function(ws) {
       shiny::tags$tbody(rows)),
     shiny::tags$a(href = "#", onclick = open_note,
       "Why this happens, what to do, and the literature \u2192"))
+}
+
+# Links to the help topics (patterns.<id>) of the given pattern ids, opened by the app-level
+# help_show input like every help_icon(). NULL when no id has a topic in the help registry.
+fit_diag_pattern_help_links <- function(ids, help = NULL) {
+  ids <- as.character(ids)
+  if (!length(ids) || !exists("help_entry_for_id", mode = "function")) return(NULL)
+  links <- lapply(ids, function(p) {
+    e <- tryCatch(help_entry_for_id(paste0("patterns.", p), help), error = function(e) NULL)
+    if (is.null(e)) return(NULL)
+    shiny::tags$li(shiny::tags$a(href = "#", class = "fd-pattern-help",
+      onclick = sprintf("Shiny.setInputValue('help_show', 'patterns.%s', {priority:'event'}); return false;", p),
+      paste0(p, ". ", e$title)))
+  })
+  links <- Filter(Negate(is.null), links)
+  if (!length(links)) return(NULL)
+  shiny::div(style = "margin:6px 0;", shiny::strong("Help topics for the patterns found"),
+    shiny::tags$ul(links))
 }
 
 # NA/NULL-safe default for the panel's counts.

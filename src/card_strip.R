@@ -18,10 +18,11 @@
 # OV_LEVEL_*), the key numbers from pattern_engine.R / fit_diagnostics_report.R.
 #
 # Needs: fit_diagnostics_report.R, pattern_engine.R, diagnostics_overview.R.
-# The cards are NOT help topics (the help loader does not read help/patterns), so
-# "Full card" opens a window built from the same YAML that the Fit diagnostics
-# report prints (.fd_card_md); the references link to help topics where a card names
-# one that exists.
+# The YAML cards themselves are not help topics, so "Full card text" opens a window built
+# from the same YAML that the Fit diagnostics report prints (.fd_card_md); the references
+# link to help topics where a card names one that exists. The help topic generated from
+# each card (patterns.<id>, help/pattern_notes) is offered as a second link, "Help topic",
+# when it is in the help registry.
 # =============================================================================
 
 CS_LABEL_ORDER <- c("shown", "supported", "hypothesis", "convention")
@@ -157,6 +158,18 @@ cs_mechanisms <- function(cd) {
   onclick = sprintf("Shiny.setInputValue('%s', {id: '%s', nonce: Math.random()}, {priority:'event'}); return false;",
                     ns("full_card"), id), "Full card text")
 
+# The link to the card's help topic (patterns.<id>, generated from the card by tools/cards_docs.R),
+# or NULL when the topic is not in the help registry: the strip is then unchanged.
+.cs_topic_link <- function(id, ns) {
+  hid <- paste0("patterns.", id)
+  ok <- exists("help_entry_for_id", mode = "function") &&
+    !is.null(tryCatch(help_entry_for_id(hid), error = function(e) NULL))
+  if (!ok) return(NULL)
+  htmltools::tagList(" ", htmltools::tags$a(href = "#", class = "cs-topic",
+    onclick = sprintf("Shiny.setInputValue('%s', '%s', {priority:'event'}); return false;", ns("help_show"), hid),
+    "Help topic"))
+}
+
 # One chip: a details element whose summary is the chip and whose body is the card for this curve.
 cs_chip <- function(row, cd, ns = identity) {
   lvl <- row$level; id <- row$id
@@ -186,7 +199,7 @@ cs_chip <- function(row, cd, ns = identity) {
         if (identical(cd$detector$distinguishable_from_data, FALSE))
           "The likely causes of this pattern cannot be told apart from the stored data. ",
         .cs_md(.cs_or(cd$detector$not_assessed_note, ""))),
-    htmltools::tags$p(.cs_full_link(id, ns)))
+    htmltools::tags$p(.cs_full_link(id, ns), .cs_topic_link(id, ns)))
   htmltools::tags$details(class = "cs-card", head, body)
 }
 

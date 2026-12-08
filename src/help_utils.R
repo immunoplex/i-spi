@@ -78,7 +78,9 @@
 HELP_CONTENT_DIRS <- c(
   "help/settings", "help/compute", "help/data", "help/qc",
   "help/study_overview", "help/glossary", "help/project", "help/import",
-  "help/schema"
+  "help/schema",
+  # generated from the pattern cards in help/patterns by tools/cards_docs.R (not edited by hand)
+  "help/pattern_notes"
 )
 
 # internal null/empty coalesce (NOT an operator, to avoid clobbering %||%)
