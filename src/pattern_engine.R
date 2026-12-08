@@ -195,15 +195,19 @@ pattern_cards <- function(dir = NULL) {
 .pe_wells <- function(ctx, cid = NULL, from = "std_wells") {
   w <- ctx[[from]]
   if (!is.data.frame(w) || !nrow(w) || !all(c("curve_id", "dilution", "assay_response_raw") %in% names(w))) return(NULL)
-  if (!is.null(cid)) w <- w[as.character(w$curve_id) == cid, , drop = FALSE]
-  else if (identical(from, "std_wells")) w <- w[as.character(w$curve_id) %in% ctx$curve_ids, , drop = FALSE]
-  if (!nrow(w)) return(NULL)
-  data.frame(curve_id = as.character(w$curve_id),
-             well = if ("well" %in% names(w)) as.character(w$well) else NA_character_,
-             dilution = .fd_n(w$dilution), raw = .fd_n(w$assay_response_raw),
-             included = if ("included" %in% names(w)) w$included %in% TRUE else TRUE,
-             excl = if ("exclusion_reason" %in% names(w)) ifelse(is.na(w$exclusion_reason), "none", as.character(w$exclusion_reason)) else "none",
-             stringsAsFactors = FALSE)
+  # Rows are picked by index and the columns built directly: the same frame as
+  # data.frame(...) of the filtered rows, without the per-call cost of subsetting and
+  # constructing a data frame (this runs for every curve in many detectors).
+  cv <- as.character(w$curve_id)
+  i <- if (!is.null(cid)) which(cv == cid) else if (identical(from, "std_wells")) which(cv %in% ctx$curve_ids) else seq_len(nrow(w))
+  n <- length(i)
+  if (!n) return(NULL)
+  structure(list(curve_id = cv[i],
+                 well = if ("well" %in% names(w)) as.character(w$well[i]) else rep(NA_character_, n),
+                 dilution = .fd_n(w$dilution[i]), raw = .fd_n(w$assay_response_raw[i]),
+                 included = if ("included" %in% names(w)) w$included[i] %in% TRUE else rep(TRUE, n),
+                 excl = if ("exclusion_reason" %in% names(w)) ifelse(is.na(w$exclusion_reason[i]), "none", as.character(w$exclusion_reason[i])) else rep("none", n)),
+            class = "data.frame", row.names = .set_row_names(n))
 }
 
 # Level means of one curve's wells, most concentrated level first.
@@ -313,7 +317,7 @@ pattern_cards <- function(dir = NULL) {
 # low_end), std_wells, std_strength (class per curve), std_hook, blanks, params,
 # gate, diag, samples, other_plates, findings (the existing findings), pooled.
 # The frames are filtered to the unit's curves and method.
-pattern_ctx <- function(u, d, extra = list(), TH = FD_THRESH, with_findings = TRUE) {
+pattern_ctx <- function(u, d, extra = list(), TH = FD_THRESH, with_findings = TRUE, info = NULL) {
   cids <- as.character(u$curve_id); n <- length(cids)
   method <- u$method[1]
   model  <- names(sort(table(u$model), decreasing = TRUE))[1]
@@ -356,7 +360,7 @@ pattern_ctx <- function(u, d, extra = list(), TH = FD_THRESH, with_findings = TR
               diag = by_unit(extra$diagnostics, FALSE), samples = by_unit(extra$samples),
               other_plates = extra$other_plates, findings = NULL, pooled = FALSE)
   if (with_findings) {
-    info <- .fd_unit(u, d, TH)
+    if (is.null(info)) info <- .fd_unit(u, d, TH)     # `info`: the unit's own run, when the caller has it
     ctx$findings <- info$findings
     ctx$pooled <- identical(method, "bayesian") && !grepl("^per-plate", .fd_or(info$fit_mode, "")) && n >= 1L
   }
@@ -365,13 +369,13 @@ pattern_ctx <- function(u, d, extra = list(), TH = FD_THRESH, with_findings = TR
 
 # pattern_ctx_all(d, extra): a context per fit unit of the experiment, named by unit.
 # Normalises the curve ids once (as fit_diag_build). NULL when there are no fit units.
-pattern_ctx_all <- function(d, extra = list(), TH = FD_THRESH, with_findings = TRUE) {
+pattern_ctx_all <- function(d, extra = list(), TH = FD_THRESH, with_findings = TRUE, unit_info = NULL) {
   fix <- function(x) { if (is.data.frame(x) && "curve_id" %in% names(x)) x$curve_id <- .fd_id(x$curve_id); x }
   d <- lapply(d, fix); extra <- lapply(extra, fix)
   units <- .fd_units(d)
   if (is.null(units)) return(NULL)
   out <- lapply(unique(units$unit), function(k)
-    pattern_ctx(units[units$unit == k, , drop = FALSE], d, extra, TH, with_findings))
+    pattern_ctx(units[units$unit == k, , drop = FALSE], d, extra, TH, with_findings, info = unit_info[[k]]))
   stats::setNames(out, unique(units$unit))
 }
 
@@ -514,29 +518,36 @@ detect_P4 <- function(ctx, thresh = PATTERN_THRESH) {
   gt <- ctx$gate
   atb <- if (.fd_has(gt, c("curve_id", "gate", "passed")))
     unique(as.character(gt$curve_id[gt$gate == "at_bound" & !(gt$passed %in% TRUE)])) else character(0)
+  has_sh <- .fd_has(sh, c("curve_id", "peak_rank", "drop_log10"))
+  # One list per curve, then one frame (same columns and types as binding one-row frames).
   rows <- lapply(ctx$curve_ids, function(cid) {
     r <- if (!is.null(rec)) rec[rec$curve_id == cid, , drop = FALSE] else NULL
     if (!is.null(r) && nrow(r)) {
       depth <- .fd_or(.fd_n(r$n_affected[1]), .fd_n(r$peak_rank[1]) - 1)
       if (is.na(depth) && is.finite(.fd_n(r$peak_rank[1]))) depth <- .fd_n(r$peak_rank[1]) - 1
       hooked <- r$hook_detected[1] %in% TRUE
-      return(data.frame(curve_id = cid, source = "worker record", hooked = hooked, depth = if (hooked) depth else 0,
-                        unresolved = r$unresolved[1] %in% TRUE, at_bound = hooked && cid %in% atb,
-                        max_drop_sd = .fd_n(r$max_drop_sd[1]), drop_log10 = NA_real_,
-                        guard = as.character(.fd_or(r$guard[1], NA)), stringsAsFactors = FALSE))
+      return(list(curve_id = cid, source = "worker record", hooked = hooked, depth = if (hooked) depth else 0,
+                  unresolved = r$unresolved[1] %in% TRUE, at_bound = hooked && cid %in% atb,
+                  max_drop_sd = .fd_n(r$max_drop_sd[1]), drop_log10 = NA_real_,
+                  guard = as.character(.fd_or(r$guard[1], NA))))
     }
-    s <- if (.fd_has(sh, c("curve_id", "peak_rank", "drop_log10"))) sh[sh$curve_id == cid, , drop = FALSE] else NULL
-    if (!is.null(s) && nrow(s)) {
-      pr <- .fd_n(s$peak_rank[1]); dr <- .fd_n(s$drop_log10[1])
+    i <- if (has_sh) which(sh$curve_id == cid) else integer(0)
+    if (length(i)) {
+      pr <- .fd_n(sh$peak_rank[i[1]]); dr <- .fd_n(sh$drop_log10[i[1]])
       hooked <- is.finite(pr) && pr > 1 && is.finite(dr) && dr > thr
-      return(data.frame(curve_id = cid, source = "standards drop", hooked = hooked, depth = if (hooked) pr - 1 else 0,
-                        unresolved = FALSE, at_bound = hooked && cid %in% atb, max_drop_sd = NA_real_, drop_log10 = dr,
-                        guard = NA_character_, stringsAsFactors = FALSE))
+      return(list(curve_id = cid, source = "standards drop", hooked = hooked, depth = if (hooked) pr - 1 else 0,
+                  unresolved = FALSE, at_bound = hooked && cid %in% atb, max_drop_sd = NA_real_, drop_log10 = dr,
+                  guard = NA_character_))
     }
-    data.frame(curve_id = cid, source = NA_character_, hooked = NA, depth = NA_real_, unresolved = NA, at_bound = NA,
-               max_drop_sd = NA_real_, drop_log10 = NA_real_, guard = NA_character_, stringsAsFactors = FALSE)
+    list(curve_id = cid, source = NA_character_, hooked = NA, depth = NA_real_, unresolved = NA, at_bound = NA,
+         max_drop_sd = NA_real_, drop_log10 = NA_real_, guard = NA_character_)
   })
-  do.call(rbind, rows)
+  if (!length(rows)) return(NULL)
+  col <- function(k) unlist(lapply(rows, `[[`, k), use.names = FALSE)
+  structure(list(curve_id = col("curve_id"), source = col("source"), hooked = col("hooked"), depth = col("depth"),
+                 unresolved = col("unresolved"), at_bound = col("at_bound"), max_drop_sd = col("max_drop_sd"),
+                 drop_log10 = col("drop_log10"), guard = col("guard")),
+            class = "data.frame", row.names = .set_row_names(length(rows)))
 }
 
 .pe_hook_detect <- function(ctx, thresh, which) {
@@ -628,18 +639,21 @@ detect_P7 <- function(ctx, thresh = PATTERN_THRESH)
   empty <- data.frame(curve_id = character(0), key = character(0), gap = numeric(0), position = numeric(0),
                       flagged = logical(0), class = character(0), stringsAsFactors = FALSE)
   if (!nrow(s)) return(empty)
-  rows <- lapply(split(seq_len(nrow(s)), s$key), function(ix) {
-    g <- s[ix, , drop = FALSE]
-    if (length(unique(g$fac)) < 2L) return(NULL)
-    hi <- g[which.max(g$fac), , drop = FALSE]; lo <- g[which.min(g$fac), , drop = FALSE]
-    gap <- log10(hi$conc) - log10(lo$conc)
-    ll <- if (!is.null(lloq)) unname(lloq[as.character(hi$curve_id)]) else NA_real_
-    pos <- if (length(ll) == 1L && is.finite(ll)) hi$pre - ll else NA_real_
-    data.frame(curve_id = as.character(hi$curve_id), key = hi$key, gap = gap, position = pos,
-               stringsAsFactors = FALSE)
-  })
-  out <- do.call(rbind, rows)
-  if (is.null(out)) return(empty)
+  # One row per sample key with at least two different dilution factors: the more dilute
+  # reading (first row of the largest factor) against the more concentrated one (first row
+  # of the smallest). Computed for all keys at once; the keys keep the order of their sorted
+  # levels, as before.
+  idx <- as.integer(factor(s$key))
+  o_hi <- order(idx, -s$fac); hi <- o_hi[!duplicated(idx[o_hi])]
+  o_lo <- order(idx, s$fac);  lo <- o_lo[!duplicated(idx[o_lo])]
+  keep <- s$fac[hi] != s$fac[lo]
+  if (!any(keep)) return(empty)
+  hi <- hi[keep]; lo <- lo[keep]
+  gap <- log10(s$conc[hi]) - log10(s$conc[lo])
+  ll <- if (!is.null(lloq)) unname(lloq[as.character(s$curve_id[hi])]) else rep(NA_real_, length(hi))
+  pos <- ifelse(is.finite(ll), s$pre[hi] - ll, NA_real_)
+  out <- data.frame(curve_id = as.character(s$curve_id[hi]), key = s$key[hi], gap = gap, position = pos,
+                    stringsAsFactors = FALSE)
   out$flagged <- out$gap > .th(thresh, "pair_gap_log10") + .pe_eps
   band <- .th(thresh, "pair_lloq_band_log10")
   out$class <- ifelse(is.finite(out$position), ifelse(out$position <= band + .pe_eps, "L9", "P8"), NA_character_)
@@ -802,10 +816,12 @@ detect_L3 <- function(ctx, thresh = PATTERN_THRESH) .pe_lowend_detect(ctx, thres
 .pe_blank_row <- function(ctx, cid) {
   b <- ctx$blanks
   if (!is.data.frame(b)) return(NULL)
-  r <- if (nrow(b)) b[as.character(b$curve_id) == cid, , drop = FALSE] else b
-  if (!nrow(r)) return(data.frame(n_blank = 0, blank_mean = NA_real_, blank_sd = NA_real_))
-  data.frame(n_blank = sum(.fd_n(r$n_blank), na.rm = TRUE), blank_mean = .fd_n(r$blank_mean[1]),
-             blank_sd = .fd_n(.fd_or(r$blank_sd[1], NA)))
+  i <- if (nrow(b)) which(as.character(b$curve_id) == cid) else seq_len(nrow(b))
+  # plain-list frames (as .pe_wells): same result as data.frame(...) without its per-call cost
+  mk <- function(n_blank, blank_mean, blank_sd)
+    structure(list(n_blank = n_blank, blank_mean = blank_mean, blank_sd = blank_sd), class = "data.frame", row.names = .set_row_names(1L))
+  if (!length(i)) return(mk(0, NA_real_, NA_real_))
+  mk(sum(.fd_n(b$n_blank[i]), na.rm = TRUE), .fd_n(b$blank_mean[i][1]), .fd_n(.fd_or(b$blank_sd[i][1], NA)))
 }
 
 # L4 Noisy low plateau.  assess: partial.  Existing: blank-spread, low-end-spike (share only).
@@ -1050,7 +1066,7 @@ detect_L1 <- function(ctx, thresh = PATTERN_THRESH, results = NULL) {
 # A detector that fails returns not_assessed with the error in `reason` (nothing is dropped silently).
 pattern_evaluate <- function(ctx_list, cards = pattern_cards(), thresh = PATTERN_THRESH) {
   if (!is.null(ctx_list$curve_ids)) ctx_list <- list(ctx_list)     # a single context
-  rows <- list()
+  acc <- list()      # one entry per output row, filled by add() below, then made into one data frame
   for (ctx in ctx_list) {
     res <- list()
     for (id in setdiff(PATTERN_IDS, "L1")) {
@@ -1062,19 +1078,26 @@ pattern_evaluate <- function(ctx_list, cards = pattern_cards(), thresh = PATTERN
       .pe_na(paste("Detector error:", conditionMessage(e))))
     for (id in PATTERN_IDS) {
       r <- res[[id]]; cd <- cards[[id]]
-      mk <- function(cid, level, ev, reason, needs) data.frame(
-        unit = ctx$unit, curve_id = cid, pattern = id, title = cd$title, end = cd$end, level = level,
-        evidence_json = .pe_json(ev), reason = reason, needs_missing = paste(needs, collapse = ", "),
-        rule_version = pattern_rule_version(), assess = cd$detector$assess, stringsAsFactors = FALSE)
-      rows[[length(rows) + 1L]] <- mk(NA_character_, r$level, r$evidence, r$reason, r$needs_missing)
+      add <- function(cid, level, ev, reason, needs) {
+        n <- length(acc$unit) + 1L
+        acc$unit[n] <<- ctx$unit; acc$curve_id[n] <<- cid; acc$pattern[n] <<- id; acc$title[n] <<- cd$title
+        acc$end[n] <<- cd$end; acc$level[n] <<- level; acc$evidence_json[n] <<- .pe_json(ev)
+        acc$reason[n] <<- reason; acc$needs_missing[n] <<- paste(needs, collapse = ", ")
+        acc$assess[n] <<- cd$detector$assess
+      }
+      add(NA_character_, r$level, r$evidence, r$reason, r$needs_missing)
       for (cid in names(r$by_curve))
         if (r$by_curve[[cid]]$level %in% c("detected", "indicated")) {
           b <- r$by_curve[[cid]]
-          rows[[length(rows) + 1L]] <- mk(cid, b$level, b$evidence, b$reason, b$needs_missing)
+          add(cid, b$level, b$evidence, b$reason, b$needs_missing)
         }
     }
   }
-  out <- do.call(rbind, rows)
+  if (!length(acc$unit)) return(NULL)
+  out <- data.frame(unit = acc$unit, curve_id = acc$curve_id, pattern = acc$pattern, title = acc$title,
+                    end = acc$end, level = acc$level, evidence_json = acc$evidence_json, reason = acc$reason,
+                    needs_missing = acc$needs_missing, rule_version = pattern_rule_version(),
+                    assess = acc$assess, stringsAsFactors = FALSE)
   rownames(out) <- NULL
   out
 }

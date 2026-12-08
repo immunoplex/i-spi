@@ -113,6 +113,19 @@ FD_SETTINGS <- c("is_log_response", "is_log_independent", "model_form_list", "ap
   list(platform = "bead_array", assumed = TRUE)
 }
 
+# Parsed params of a run. A job record can be large (per-curve hook rows) and every fit unit of
+# the job reads it again, so the last few parses are kept (keyed by the text and the parse mode).
+# fromJSON is a pure function of its input, so the result is the same as parsing again.
+.fd_json_cache <- new.env(parent = emptyenv())
+.fd_json_cache$items <- list()
+.fd_json_parse <- function(json, simplify) {
+  for (it in .fd_json_cache$items)
+    if (identical(it$simplify, simplify) && identical(it$json, json)) return(it$value)
+  value <- jsonlite::fromJSON(json, simplifyVector = simplify)    # an error is not cached
+  .fd_json_cache$items <- c(utils::tail(.fd_json_cache$items, 7L), list(list(simplify = simplify, json = json, value = value)))
+  value
+}
+
 # Noise model and response adjustment recorded in a run's params (worker with
 # curveR >= 0.6.0). `recorded` is FALSE for older runs (no noise_model key):
 # those fits used blanks in the Bayesian likelihood and floored values <= 0.
@@ -124,7 +137,7 @@ FD_SETTINGS <- c("is_log_response", "is_log_independent", "model_form_list", "ap
               floor_applied = FALSE, sigma_add = NA_real_, sigma_add_floor = NA_real_,
               sigma_add_unfloored = NA_real_)
   if (is.null(json) || !length(json) || is.na(json[1]) || !nzchar(json[1])) return(out)
-  m <- tryCatch(jsonlite::fromJSON(json[1], simplifyVector = TRUE), error = function(e) NULL)
+  m <- tryCatch(.fd_json_parse(json[1], TRUE), error = function(e) NULL)
   if (is.list(m)) m <- .fd_group_overlay(json[1], m, curve_ids)
   if (is.list(m)) out$hook <- .fd_hook_meta(m$hook)
   if (is.list(m)) out$low_end <- .fd_low_end_meta(m$low_end)
@@ -154,7 +167,7 @@ FD_SETTINGS <- c("is_log_response", "is_log_independent", "model_form_list", "ap
 .FD_GROUP_KEYS <- c("noise_model", "noise_params", "response_offset", "response_adjustment", "hook", "low_end")
 .fd_group_overlay <- function(json, m, curve_ids) {
   if (!length(curve_ids)) return(m)
-  gs <- tryCatch(jsonlite::fromJSON(json, simplifyVector = FALSE)$groups, error = function(e) NULL)
+  gs <- tryCatch(.fd_json_parse(json, FALSE)$groups, error = function(e) NULL)
   if (!is.list(gs) || !length(gs)) return(m)
   key <- function(x) { x <- suppressWarnings(as.numeric(unlist(x))); format(x[is.finite(x)], scientific = FALSE, trim = TRUE) }
   want <- key(curve_ids)
@@ -980,13 +993,15 @@ fit_diag_build <- function(d, scope = list()) {
               thresholds = FD_THRESH, units = list(), findings = NULL, strategy = NULL,
               available = vapply(d, .fd_has, logical(1)), run = d$run)
   if (is.null(units)) return(out)
+  unit_info <- list()     # findings and fit mode of each unit, reused by the pattern contexts
   for (k in unique(units$unit)) {
     info <- .fd_unit(units[units$unit == k, , drop = FALSE], d, FD_THRESH)
+    unit_info[[k]] <- list(findings = info$findings, fit_mode = info$fit_mode)
     info$strategy <- .fd_strategy(info)
     info$findings <- .fd_add_card(info$findings)
     out$units[[k]] <- info
   }
-  out$patterns <- .fd_patterns(d)
+  out$patterns <- .fd_patterns(d, unit_info = unit_info)
   # Experiment-level: units fitted on different response scales are not comparable.
   sc <- vapply(out$units, function(i) .fd_or(i$scale, NA_character_), character(1))
   sc <- sc[!is.na(sc)]
@@ -1163,7 +1178,7 @@ FD_REPORT_VERSION <- "fit-diagnostics-report/3.0"
 # Runs the pattern engine on the fetched frames. Never throws: list(ok = FALSE, error)
 # when the engine is absent or fails. `brief` keeps what layer 2 needs from each card
 # (title, first check, summary) so that the text does not need the cards again.
-.fd_patterns <- function(d) {
+.fd_patterns <- function(d, unit_info = NULL) {
   need <- c("pattern_ctx_all", "pattern_evaluate", "pattern_summary", "pattern_cards")
   # exists() is called inside a wrapper on purpose: passed straight to vapply it would look
   # only in the global environment, and app.R sources the engine into the server's local one.
@@ -1171,7 +1186,7 @@ FD_REPORT_VERSION <- "fit-diagnostics-report/3.0"
     return(list(ok = FALSE, error = "The pattern engine (pattern_engine.R) is not loaded."))
   tryCatch({
     ctx <- pattern_ctx_all(d, extra = list(std_wells = d$std_wells, samples = d$samples,
-                                           diagnostics = d$diagnostics))
+                                           diagnostics = d$diagnostics), unit_info = unit_info)
     if (is.null(ctx)) stop("no fit units")
     cards <- pattern_cards()
     ev <- pattern_evaluate(ctx, cards = cards)
