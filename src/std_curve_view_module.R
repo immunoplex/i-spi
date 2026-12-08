@@ -286,6 +286,8 @@ stdCurveViewUI <- function(id) {
         shiny::uiOutput(ns("method_ui")),
         shiny::uiOutput(ns("estimate_view_ui")),
         shiny::uiOutput(ns("model_ui")),
+        shiny::checkboxInput(ns("show_cards"), "Show pattern cards for this curve", value = FALSE),
+        help_icon("compute.standard_curve.card_strip", ns),
         shiny::tags$hr(),
         shiny::tags$div(
           shiny::checkboxInput(ns("precision_smooth"),
@@ -474,6 +476,12 @@ stdCurveViewServer <- function(id, pool, scope = NULL,
     curve_id <- shiny::reactive({ shiny::req(input$curve); input$curve })
     method   <- shiny::reactive(input$method)
 
+    # Pattern cards for the plate fit on screen (card_strip.R): evaluated on demand,
+    # once per experiment and fit state, never part of the plot.
+    if (exists("cardStripServer", mode = "function"))
+      cardStripServer("cards", pool = pool, scope = cur, curve_id = curve_id, method = method,
+                      enabled = function() isTRUE(input$show_cards), calib_dirty = calib_dirty)
+
     output$method_ui <- shiny::renderUI({
       cid <- curve_id()
       meths <- tryCatch(fetch_calib_methods(pool, cid), error = function(e) character(0))
@@ -589,6 +597,7 @@ stdCurveViewServer <- function(id, pool, scope = NULL,
               "Click \"Controls\" in the legend to show the control wells (hover: control source, dilution, replicate CV%).",
               help_icon("compute.standard_curve.out_of_range", ns)),
             shiny::uiOutput(ns("posterior_notes")),
+            if (exists("cardStripUI", mode = "function")) cardStripUI(ns("cards")),
             shiny::uiOutput(ns("fda_ribbon_area")),
             shiny::uiOutput(ns("mask_selection")),
             shiny::uiOutput(ns("unmask_selection")),
