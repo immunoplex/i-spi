@@ -1165,7 +1165,9 @@ FD_REPORT_VERSION <- "fit-diagnostics-report/3.0"
 # (title, first check, summary) so that the text does not need the cards again.
 .fd_patterns <- function(d) {
   need <- c("pattern_ctx_all", "pattern_evaluate", "pattern_summary", "pattern_cards")
-  if (!all(vapply(need, exists, logical(1), mode = "function")))
+  # exists() is called inside a wrapper on purpose: passed straight to vapply it would look
+  # only in the global environment, and app.R sources the engine into the server's local one.
+  if (!all(vapply(need, function(n) exists(n, mode = "function"), logical(1))))
     return(list(ok = FALSE, error = "The pattern engine (pattern_engine.R) is not loaded."))
   tryCatch({
     ctx <- pattern_ctx_all(d, extra = list(std_wells = d$std_wells, samples = d$samples,
