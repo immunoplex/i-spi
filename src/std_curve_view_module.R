@@ -284,6 +284,7 @@ stdCurveViewUI <- function(id) {
         shiny::uiOutput(ns("curve_ui")),
         shiny::tags$hr(),
         shiny::uiOutput(ns("method_ui")),
+        shiny::uiOutput(ns("estimate_view_ui")),
         shiny::uiOutput(ns("model_ui")),
         shiny::tags$hr(),
         shiny::tags$div(
@@ -485,6 +486,29 @@ stdCurveViewServer <- function(id, pool, scope = NULL,
       shiny::selectInput(session$ns("method"), "Method (view)", choices = choices, selected = sel)
     })
 
+    # Sample estimates shown on the curve: Classic (default), the prior-based
+    # (posterior) values, or both. The control exists only when the loaded
+    # samples carry prior-based values (posterior_display.R); otherwise the plot
+    # is the classic plot, unchanged.
+    has_posterior <- shiny::reactive({
+      if (!isTRUE(has_calib())) return(FALSE)
+      pd_has_posterior(bundle()$samples)
+    })
+    output$estimate_view_ui <- shiny::renderUI({
+      if (!isTRUE(has_posterior())) return(NULL)
+      keep <- shiny::isolate(input$estimate_view)
+      shiny::tagList(
+        shiny::radioButtons(session$ns("estimate_view"), "Sample estimates",
+          choices = PD_VIEW_CHOICES,
+          selected = if (!is.null(keep) && keep %in% PD_VIEW_CHOICES) keep else "classic",
+          inline = TRUE),
+        help_icon("compute.standard_curve.posterior_view", ns))
+    })
+    estimate_view <- shiny::reactive({
+      v <- input$estimate_view
+      if (isTRUE(has_posterior()) && !is.null(v) && v %in% PD_VIEW_CHOICES) v else "classic"
+    })
+
     # Publish the current selection for sibling modules (heatmap click, etc.).
     shiny::observe({
       cid <- tryCatch(curve_id(), error = function(e) NULL)
@@ -564,6 +588,7 @@ stdCurveViewServer <- function(id, pool, scope = NULL,
               "and threshold probabilities. Samples beyond the curve's asymptotes sit at the plot edges. ",
               "Click \"Controls\" in the legend to show the control wells (hover: control source, dilution, replicate CV%).",
               help_icon("compute.standard_curve.out_of_range", ns)),
+            shiny::uiOutput(ns("posterior_notes")),
             shiny::uiOutput(ns("fda_ribbon_area")),
             shiny::uiOutput(ns("mask_selection")),
             shiny::uiOutput(ns("unmask_selection")),
@@ -595,6 +620,26 @@ stdCurveViewServer <- function(id, pool, scope = NULL,
     # TRUE once curve_plot has rendered and registered its click event; the click
     # observer waits for it (mask_click_data) so plotly does not warn at sign-in.
     click_ready <- shiny::reactiveVal(FALSE)
+
+    # Notes under the plot for the prior-based view (flat prior, high noise,
+    # samples not drawn). Nothing in Classic or without prior-based values.
+    output$posterior_notes <- shiny::renderUI({
+      if (estimate_view() == "classic") return(NULL)
+      notes <- pd_notes(bundle()$samples)
+      shiny::tagList(
+        shiny::tags$div(style = "font-size:11px;color:#787878;margin:2px 0 4px;",
+          "Prior-based view: a diamond at the median with a bar for the 95% interval; a cross inside the ",
+          "diamond marks a value that rests mostly on the prior. The strip below the curve shows, for each ",
+          "sample, the probability of being below the LLOQ.",
+          help_icon("compute.standard_curve.posterior_view", ns)),
+        lapply(notes, function(nt)
+          shiny::tags$details(style = "margin:2px 0 4px;font-size:12px;",
+            shiny::tags$summary(shiny::span(class = "label label-warning", nt$label), " ",
+              if (nt$id == "flat_prior") "Read the prior-based values with care in this fit group."
+              else "Details"),
+            shiny::tags$div(style = "margin:4px 0 4px 12px;", nt$text, help_icon(nt$help, ns)))))
+    })
+
     output$curve_plot <- plotly::renderPlotly({
       prog <- shiny::Progress$new(session = session); on.exit(prog$close())
       prog$set(message = "Loading curve data\u2026", value = 0.2)
@@ -630,7 +675,17 @@ stdCurveViewServer <- function(id, pool, scope = NULL,
       smp_x <- smp_df$x[is.finite(smp_df$x)]
       # X-range = padded union of ACTUAL data (standards + samples); grid excluded.
       std_x <- if (!is.null(sp) && nrow(sp)) sp$log10_concentration else numeric(0)
-      xs <- c(std_x, smp_x); xs <- xs[is.finite(xs)]
+      xs <- c(std_x, smp_x)
+      # Prior-based layers (Posterior / Both): keep the medians inside the range.
+      view <- estimate_view()
+      pdp <- NULL
+      if (view != "classic") {
+        lq <- if (!is.null(b$diagnostics) && nrow(b$diagnostics) && "lloq_log10" %in% names(b$diagnostics))
+                suppressWarnings(as.numeric(b$diagnostics$lloq_log10[1])) else NA_real_
+        pdp <- pd_prepare(smp, lq)
+        xs <- c(xs, pdp$x_med[pdp$drawn])
+      }
+      xs <- xs[is.finite(xs)]
       if (!length(xs)) xs <- c(0, 1)
       xmin <- min(xs); xmax <- max(xs)
       span <- max(xmax - xmin, 0.5); pad <- 0.04 * span
@@ -676,7 +731,7 @@ stdCurveViewServer <- function(id, pool, scope = NULL,
       # response was beyond an asymptote has no finite estimate but a known side
       # (censor_class), so it is parked at that plot edge instead of dropped.
       # No customdata: samples are not maskable, so clicks on them are ignored.
-      if (nrow(smp_df)) {
+      if (nrow(smp_df) && view != "posterior") {
         px <- smp_df$x
         px[!is.finite(px) & smp_df$cls %in% .SC_LOW_CLASSES]  <- xlo + 0.035 * (xhi - xlo)
         px[!is.finite(px) & smp_df$cls %in% .SC_HIGH_CLASSES] <- xhi - 0.01  * (xhi - xlo)
@@ -695,6 +750,11 @@ stdCurveViewServer <- function(id, pool, scope = NULL,
                  text = smp_df$hover[sel], hoverinfo = "text")
         }
       }
+
+      # Prior-based estimates (Posterior / Both): marker at the median, bar for
+      # the 95% interval, cross for values that rest mostly on the prior.
+      if (!is.null(pdp))
+        p <- pd_add_layers(p, pdp, pd_hover(smp, pdp), g, xlo, xhi)
 
       # Controls: hidden until clicked in the legend. Observed response (y) at the
       # back-calculated concentration (x), so a control beyond an asymptote sits off
@@ -978,6 +1038,12 @@ stdCurveViewServer <- function(id, pool, scope = NULL,
         yaxis = yaxis,
         legend = list(orientation = "v", x = 1.02, y = 1, xanchor = "left"),
         margin = list(r = 10))
+      if (!is.null(pdp)) {
+        if (any(.pd_num(smp, "prior_sd") >= PD_FLAT_SD & .pd_chr(smp, "post_status") %in% "ok", na.rm = TRUE))
+          p <- plotly::layout(p, title = list(text = PD_FLAT_PRIOR_SUBTITLE, x = 0, xanchor = "left",
+                                              font = list(size = 11, color = "#B15928")))
+        p <- pd_compose(p, pd_rail(pdp, pd_hover(smp, pdp), xlo, xhi, lq), xlo, xhi, decs, ticktext)
+      }
       # Register click events (source id scoped to this module) for masking.
       # doubleClick = FALSE: we own the double-click gesture (unmask) below, so
       # stop plotly's default double-click axis-reset from firing with it.
