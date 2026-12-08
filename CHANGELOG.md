@@ -5,6 +5,26 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
+## v1.12.3 — Pattern cards switched off by default
+
+The pattern cards still slowed the app after v1.12.2: one report for a large experiment of project 17
+takes about 8 s to compute plus 5 to 8 s to fetch, all in the shared R process, and the same pass ran
+after every completed fit job in every open session. The controls are hidden until the pattern
+engine moves out of the app (see `docs/design/pattern_characterisation_worker.md`).
+
+### Changed
+- **New switch.** `ISPI_ENABLE_PATTERN_CARDS` (`true`, `1` or `yes`) or the R option
+  `ispi.enable_pattern_cards`. Off when unset, as for `ISPI_ENABLE_ADDITIVE_WEIGHTS`.
+- **With the switch off:** the Explore fits tick box "Show pattern cards for this curve" and the
+  Compare fits mode "Diagnostics overview (all plates)" are not shown. The pattern engine is not run
+  by the Fit diagnostics report, the Diagnostics overview or the check that follows a completed fit
+  job. The report still builds from its findings and says "The pattern cards are switched off in this
+  installation." in place of the patterns.
+- `fit_diag_build()` has a new argument `patterns` (default `TRUE`, so existing callers and tests are
+  unchanged). The app passes `pattern_cards_enabled()`.
+- The check after a completed fit job still fetches the report frames and builds the findings (about
+  6 s of fetching for a large experiment). Only the pattern step is removed.
+
 ## v1.12.2 — Faster pattern engine
 
 Building the pattern report (the pattern cards strip, the Fit diagnostics report and the Diagnostics

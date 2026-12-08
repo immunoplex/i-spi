@@ -595,7 +595,8 @@ stdCurveCalcServer <- function(id, pool, api = function() compute_api_client(), 
             tryCatch({
               s  <- cur()
               rp <- fit_diag_build(fit_diag_fetch(pool, s$project_id, s$study, s$experiment),
-                                   list(project_id = s$project_id, study = s$study, experiment = s$experiment))
+                                   list(project_id = s$project_id, study = s$study, experiment = s$experiment),
+                                   patterns = pattern_cards_enabled())
               nt <- fit_diag_notice(rp, jid)
               if (!is.null(nt))
                 shiny::showNotification(duration = NULL,

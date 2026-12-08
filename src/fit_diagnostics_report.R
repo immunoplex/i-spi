@@ -983,7 +983,15 @@ fit_diag_fetch <- function(pool, project, study, experiment) {
 }
 
 # ---- build ------------------------------------------------------------------
-fit_diag_build <- function(d, scope = list()) {
+# The pattern cards are switched off by default in the app (they are slow and wait in the shared
+# R process); `patterns = FALSE` skips the pattern engine and says so in the report.
+pattern_cards_enabled <- function() {
+  opt <- getOption("ispi.enable_pattern_cards")
+  if (!is.null(opt)) return(isTRUE(opt))
+  tolower(trimws(Sys.getenv("ISPI_ENABLE_PATTERN_CARDS", ""))) %in% c("true", "1", "yes")
+}
+
+fit_diag_build <- function(d, scope = list(), patterns = TRUE) {
   d <- lapply(d, function(x) {
     if (is.data.frame(x) && "curve_id" %in% names(x)) x$curve_id <- .fd_id(x$curve_id)
     x
@@ -1001,7 +1009,8 @@ fit_diag_build <- function(d, scope = list()) {
     info$findings <- .fd_add_card(info$findings)
     out$units[[k]] <- info
   }
-  out$patterns <- .fd_patterns(d, unit_info = unit_info)
+  out$patterns <- if (isTRUE(patterns)) .fd_patterns(d, unit_info = unit_info)
+                  else list(ok = FALSE, error = "The pattern cards are switched off in this installation.")
   # Experiment-level: units fitted on different response scales are not comparable.
   sc <- vapply(out$units, function(i) .fd_or(i$scale, NA_character_), character(1))
   sc <- sc[!is.na(sc)]

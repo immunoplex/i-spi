@@ -286,8 +286,9 @@ stdCurveViewUI <- function(id) {
         shiny::uiOutput(ns("method_ui")),
         shiny::uiOutput(ns("estimate_view_ui")),
         shiny::uiOutput(ns("model_ui")),
-        shiny::checkboxInput(ns("show_cards"), "Show pattern cards for this curve", value = FALSE),
-        help_icon("compute.standard_curve.card_strip", ns),
+        if (pattern_cards_enabled()) shiny::tagList(
+          shiny::checkboxInput(ns("show_cards"), "Show pattern cards for this curve", value = FALSE),
+          help_icon("compute.standard_curve.card_strip", ns)),
         shiny::tags$hr(),
         shiny::tags$div(
           shiny::checkboxInput(ns("precision_smooth"),
