@@ -5,7 +5,7 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
-## v1.8.0 - Pattern cards and a clearer fit-diagnostics report (unreleased)
+## v1.8.0 — Pattern cards and a clearer fit-diagnostics report
 
 The fit-diagnostics report is shorter where people read it and as detailed as before where an
 analyst or an LLM needs it. It now uses the 19 pattern cards (P1 to P9 at the upper end of the
