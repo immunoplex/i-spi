@@ -5,6 +5,35 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
+## v1.12.0 — Pattern documentation generated from the cards
+
+The 19 pattern cards in `src/help/patterns` are now the single source of the pattern documentation
+in this repository. Nothing is retyped: the pages are generated from the cards. Design:
+`docs/design/fit_diagnostics.md`, section 12.
+
+### Added
+- **One help topic per pattern card** (`patterns.P1` to `patterns.P9`, `patterns.L1` to `patterns.L10`;
+  folder `src/help/pattern_notes`). Each topic gives the card's In brief line, what it looks like, why
+  it happens with the evidence label of each cause, how to tell the causes apart, what to check first,
+  what I-SPI shows, what to do, the evidence labels of the card, the detector thresholds as
+  Conventions, and what cannot be told from the stored data. The titles are the titles of the cards.
+- **An index topic** (`patterns.index`) that lists the 19 patterns, upper end then lower end, with the
+  In brief line and the evidence labels of each.
+- **`docs/patterns.md`**, the same content as one reference document with the pattern tables, for the
+  public documentation.
+- **The generator** `tools/cards_docs.R` (with `tools/README.md`). Run `Rscript tools/cards_docs.R`
+  after any card edit and commit the generated files.
+- **Links to the topics.** The pattern cards strip in Explore fits shows a *Help topic* link beside
+  *Full card text*, and Data > Results > Fit diagnostics lists the topics of the patterns that fired.
+  Both links are absent when the topic is not in the help registry, so the output is unchanged then.
+- **Test `src/test-cards-docs.R`.** It fails when a committed generated file differs from a fresh run,
+  when a card has no topic, when a title or a `see_also` id does not resolve, or when
+  `finding_map.yaml` names a card that does not exist.
+
+### Changed
+- `help/pattern_notes` is added to `HELP_CONTENT_DIRS`. No card, detector, threshold or report text
+  is changed.
+
 ## v1.11.0 — Pattern card strip in Explore fits
 
 Uses the pattern cards and the fit-diagnostics report of v1.8.0 and needs no new computation.
