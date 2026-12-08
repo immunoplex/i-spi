@@ -5,6 +5,40 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
+## v1.11.0 — Pattern card strip in Explore fits
+
+Uses the pattern cards and the fit-diagnostics report of v1.8.0 and needs no new computation.
+Design: `dev/DESIGN_frontend_posterior_and_pattern_cards_2026-12-07.md`, sections 4, 5 and 11.
+
+### Added
+- **Show pattern cards for this curve** (a tick box on the left of Explore fits, off by default). It
+  adds a strip under the plot, after the notes of the prior-based view, that lists the pattern cards
+  found in the plate fit on screen. Each card that was detected or indicated is a chip with the card
+  number, its title, a marker (letter and word as well as colour) and the key number of the check.
+  Selecting a chip shows the card's *In brief* line, what the data show for this curve (the reason
+  and every number the check found), what to check first, every evidence label of the card (Shown,
+  Supported, Hypothesis, Convention, with the label of each likely cause), and what cannot be told
+  from the stored data. *Full card text* opens the whole card in a window.
+- **Patterns that could not be assessed** are one line, "N patterns could not be assessed: the data
+  they need are missing (...)", that expands to the list with the reason and what each needs. It is
+  never drawn as a clean result. Patterns that were checked and not found are only a collapsed
+  count. A note names the result tables that were not available.
+- **Cost.** The strip reads the stored results of the whole experiment once (the same fetches and
+  engine as the Fit diagnostics report and the Diagnostics overview) when it is first switched on,
+  keeps them for every plate and method of the experiment, and reads them again only when the stored
+  fits change. A table that is unavailable never blocks the plot; the patterns that need it are
+  shown as not assessed. It works for frequentist and Bayesian fits and for the Classic, Posterior
+  and Both views.
+- Help note `compute.standard_curve.card_strip` (how to read the strip). The pattern cards are not
+  help topics, so the full card is built from the card files, as in the report.
+- `src/card_strip.R` (pure functions and a small module, loaded by `app.R` after
+  `diagnostics_overview.R`) and `src/test-card-strip.R`.
+
+### Unchanged
+- The plot, the rail below it, the notes and the other tabs. With the strip off, the curve plot and
+  the notes are identical to those of v1.10.0 (compared on mocked data for the Classic, Posterior
+  and Both views); the only addition to the page is an empty placeholder under the notes.
+
 ## v1.10.0 — Diagnostics overview in Compare curves
 
 Uses the pattern cards and the fit-diagnostics report of v1.8.0 and needs no new computation.

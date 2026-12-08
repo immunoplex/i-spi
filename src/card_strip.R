@@ -134,7 +134,9 @@ cs_card_labels <- function(cd) {
 cs_mechanisms <- function(cd) {
   lapply(cd$rows$mechanisms, function(m) {
     t <- .cs_one(m$text)
-    nm <- if (grepl(": **", t, fixed = TRUE)) sub(": \\*\\*.*$", "", t) else substr(t, 1, 120)
+    nm <- if (grepl(": **", t, fixed = TRUE)) sub(": \\*\\*.*$", "", t)
+          else if (grepl(": ", substr(t, 1, 150), fixed = TRUE)) sub(": .*$", "", t)
+          else paste0(gsub("**", "", substr(t, 1, 110), fixed = TRUE), "...")
     list(name = nm, labels = vapply(as.character(unlist(m$labels)), .cs_cap, character(1), USE.NAMES = FALSE))
   })
 }
