@@ -310,6 +310,7 @@ ov_header <- function(rep) {
   L <- L[!grepl("^\\s+\\d+\\. ", L) & !grepl("^- Most important actions", L)]     # the actions belong to the report
   L <- gsub("\\*\\*", "", sub("^- ", "", L))
   n <- tryCatch(fit_diag_notice(rep), error = function(e) NULL)
+  if (!is.null(n)) L <- L[!grepl("^Attention: ", L)]       # the bold line above already says it
   cls <- if (is.null(n)) "alert alert-success" else if (identical(n$severity, "error")) "alert alert-danger" else "alert alert-warning"
   shiny::div(class = cls,
     shiny::strong(if (is.null(n)) "No problems detected in the stored fit diagnostics." else n$text[1]),
@@ -357,8 +358,7 @@ ov_view <- function(rep, source_map = as.character, source = NULL, only_findings
       "The overview could not be built from this report",
       if (!.fd_pat_ok(rep)) paste0(" (the pattern engine did not run: ", .ov_or(rep$patterns$error, "no result"), ")"), ".")))
   long <- ov_filter(long_all, source, only_findings)
-  cols_all <- ov_columns(long_all, brief, keep_unassessed)
-  cols <- if (is.null(long)) cols_all else ov_columns(long, brief, keep_unassessed)
+  cols <- ov_columns(if (is.null(long)) long_all else long, brief, keep_unassessed)
   shiny::tagList(head, ov_missing_note(rep),
     ov_source_summary(long_all, ov_columns(long_all, brief, keep_unassessed)),
     ov_legend(),
