@@ -326,3 +326,22 @@ test_that("frames that are not even keys (an older caller) are handled like abse
   expect_match(txt, "Frames not available in this build: std_wells, samples, diagnostics", fixed = TRUE)
   expect_true(grepl("## Layer 3. Detail", txt, fixed = TRUE))
 })
+
+# ---- the engine is found when it is sourced into a local environment ----------------
+# app.R sources the report and the engine with local = TRUE inside the server, so their
+# functions are not in the global environment. A check that looked only there reported
+# "The pattern engine (pattern_engine.R) is not loaded." in the running app. The check
+# runs in a fresh R process, because this file itself sources the engine globally.
+test_that("fd_patterns finds the engine when both files are sourced into a local environment", {
+  root <- c(".", "src", "..", "../src")
+  hit <- root[file.exists(file.path(root, "pattern_engine.R"))][1]
+  skip_if(is.na(hit), "pattern_engine.R not found")
+  hit <- normalizePath(hit, winslash = "/")
+  rs <- file.path(R.home("bin"), if (.Platform$OS.type == "windows") "Rscript.exe" else "Rscript")
+  code <- sprintf(paste0(
+    "setwd('%s'); srv <- function() { source('fit_diagnostics_report.R', local = TRUE); ",
+    "source('pattern_engine.R', local = TRUE); r <- .fd_patterns(list()); ",
+    "cat('NOTLOADED=', isTRUE(grepl('not loaded', r$error)), sep = '') }; srv()"), hit)
+  out <- suppressWarnings(system2(rs, c("--vanilla", "-e", shQuote(code)), stdout = TRUE, stderr = TRUE))
+  expect_true(any(grepl("NOTLOADED=FALSE", out, fixed = TRUE)), info = paste(out, collapse = "\n"))
+})
