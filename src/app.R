@@ -1239,6 +1239,7 @@ server <- function(input, output, session) {
       source("fit_diagnostics_report.R", local = TRUE)  # Data > Results > Fit diagnostics (report + assessment)
       source("pattern_engine.R", local = TRUE)         # ... its pattern cards (P1-P9, L1-L10): detectors, finding map
       source("fit_diagnostics_module.R", local = TRUE)
+      source("diagnostics_overview.R", local = TRUE)   # Compare fits: Diagnostics overview mode (pure functions + small module)
       source("data_tab_module.R",    local = TRUE)
       source("delete_study_components_ui.R", local = TRUE)
       source("delete_study_components.R",    local = TRUE)
