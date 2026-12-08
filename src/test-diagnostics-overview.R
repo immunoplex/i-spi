@@ -5,6 +5,8 @@
 # Run from src/:  Rscript -e "setwd('src'); testthat::test_file('test-diagnostics-overview.R')"
 # =============================================================================
 library(testthat)
+# These tests exercise the pattern engine path, which the app switches off by default (v1.12.3).
+options(ispi.enable_pattern_cards = TRUE)
 .do_find <- function(f) for (p in c(f, file.path("src", f))) if (file.exists(p)) return(p)
 if (!exists("pattern_evaluate")) source(.do_find("pattern_engine.R"))
 if (!exists("fitDiagnosticsServer")) source(.do_find("fit_diagnostics_module.R"))

@@ -9,6 +9,8 @@
 # sampler, so that several patterns and several ordinary findings fire at once.
 # =============================================================================
 library(testthat)
+# These tests exercise the pattern engine path, which the app switches off by default (v1.12.3).
+options(ispi.enable_pattern_cards = TRUE)
 if (!exists("pattern_evaluate")) {
   root <- c(".", "src", "..", "../src")
   hit  <- root[file.exists(file.path(root, "pattern_engine.R"))][1]
@@ -344,4 +346,27 @@ test_that("fd_patterns finds the engine when both files are sourced into a local
     "cat('NOTLOADED=', isTRUE(grepl('not loaded', r$error)), sep = '') }; srv()"), hit)
   out <- suppressWarnings(system2(rs, c("--vanilla", "-e", shQuote(code)), stdout = TRUE, stderr = TRUE))
   expect_true(any(grepl("NOTLOADED=FALSE", out, fixed = TRUE)), info = paste(out, collapse = "\n"))
+})
+
+# ---- the pattern cards are switched off by default (v1.12.3) ---------------------------
+test_that("pattern_cards_enabled reads the option, then the environment variable, default off", {
+  old_opt <- options(ispi.enable_pattern_cards = NULL); old_env <- Sys.getenv("ISPI_ENABLE_PATTERN_CARDS", NA)
+  on.exit({ options(old_opt); if (is.na(old_env)) Sys.unsetenv("ISPI_ENABLE_PATTERN_CARDS") else Sys.setenv(ISPI_ENABLE_PATTERN_CARDS = old_env) })
+  Sys.unsetenv("ISPI_ENABLE_PATTERN_CARDS")
+  expect_false(pattern_cards_enabled())
+  Sys.setenv(ISPI_ENABLE_PATTERN_CARDS = "true");  expect_true(pattern_cards_enabled())
+  Sys.setenv(ISPI_ENABLE_PATTERN_CARDS = "1");     expect_true(pattern_cards_enabled())
+  Sys.setenv(ISPI_ENABLE_PATTERN_CARDS = "no");    expect_false(pattern_cards_enabled())
+  options(ispi.enable_pattern_cards = TRUE);       expect_true(pattern_cards_enabled())
+  options(ispi.enable_pattern_cards = FALSE); Sys.setenv(ISPI_ENABLE_PATTERN_CARDS = "true"); expect_false(pattern_cards_enabled())
+})
+
+test_that("fit_diag_build(patterns = FALSE) skips the pattern engine and says so", {
+  d <- mk_r3()
+  r_on  <- fit_diag_build(d, list(project_id = 17, study = "S", experiment = "E"))
+  r_off <- fit_diag_build(d, list(project_id = 17, study = "S", experiment = "E"), patterns = FALSE)
+  expect_false(isTRUE(r_off$patterns$ok))
+  expect_match(r_off$patterns$error, "switched off", fixed = TRUE)
+  expect_identical(r_off$findings, r_on$findings)          # the findings are unchanged
+  expect_match(fit_diag_report_text(r_off), "switched off", fixed = TRUE)   # the report still builds and states it
 })

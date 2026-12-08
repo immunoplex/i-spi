@@ -156,7 +156,8 @@ stdCurveCompareUI <- function(id) {
                       "Model forms (one curve)"            = "forms",
                       "Frequentist vs Bayesian (one curve)" = "methods",
                       "Sources (compare standards)"         = "sources",
-                      "Diagnostics overview (all plates)"   = "overview"),
+                      "Diagnostics overview (all plates)"   = "overview")[
+            c(rep(TRUE, 5), pattern_cards_enabled())],
           selected = "plates")),
       shiny::column(8, shiny::uiOutput(ns("picker")))
     ),

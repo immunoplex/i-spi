@@ -426,7 +426,8 @@ diagOverviewServer <- function(id, pool, scope, reload_trigger = NULL, fetch = f
         res <- tryCatch({
           d <- fetch(pool, s$project_id, s$study, s$experiment)
           shiny::incProgress(0.4)
-          fit_diag_build(d, list(project_id = s$project_id, study = s$study, experiment = s$experiment))
+          fit_diag_build(d, list(project_id = s$project_id, study = s$study, experiment = s$experiment),
+                         patterns = pattern_cards_enabled())
         }, error = function(e) e)
       })
       if (inherits(res, "error")) { rpt(NULL); err(conditionMessage(res)) } else rpt(res)
