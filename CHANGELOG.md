@@ -5,6 +5,33 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
+## v1.10.0 — Diagnostics overview in Compare curves
+
+Uses the pattern cards and the fit-diagnostics report of v1.8.0 and needs no new computation.
+Design: `dev/DESIGN_frontend_posterior_and_pattern_cards_2026-12-07.md`, sections 4, 5 and 11.
+
+### Added
+- **Diagnostics overview** (a new choice under *Comparison mode* in Compare fits). *Build overview*
+  reads the stored results of the selected experiment (the same fetches and the same pattern engine as
+  the Fit diagnostics report) and draws one grid: a row per plate fit, a column per pattern card at the
+  upper end (P1 to P9) and the lower end (L2 to L10), then the checks of the fit itself that belong to
+  no card (sampler, settings, plates). Colour is the evidence level: detected, indicated (part of the
+  signature), not detected, and not assessed, which is hatched grey with a question mark and is never
+  drawn as fine. Hover gives the card title, the result, the key number, the reason and the card's
+  *In brief* line; a click opens that plate in the *All plates* view. Columns that could not be assessed
+  for any plate are listed under the grid with the reason (a tick box shows them hatched).
+- **Across sources.** With more than one standard source, a block per source (the patterns it fired)
+  and a table counting, per pattern and source, the plate fits that fired; a *Source* selector filters
+  the grid.
+- The header repeats layer 1 of the report (same function, same words) and points to Data, Results,
+  Fit diagnostics for the full report. Help note `data.results.diagnostics_overview`.
+- `src/diagnostics_overview.R` (pure functions plus a small module, loaded by `app.R`) and
+  `src/test-diagnostics-overview.R`.
+
+### Unchanged
+- The five existing comparison modes and their default (*All plates*). Their page is the same except
+  that the fit-comparison panel is also hidden in the new mode (a test compares it with `main`).
+
 ## v1.9.0 — Prior-based estimates in Explore fits
 
 Needs data computed with prior-based estimates (i-spi-compute 1.8 or later, setting *Prior-based

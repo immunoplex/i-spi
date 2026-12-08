@@ -155,14 +155,15 @@ stdCurveCompareUI <- function(id) {
                       "Plates gating (sample QC)"           = "plates_gating",
                       "Model forms (one curve)"            = "forms",
                       "Frequentist vs Bayesian (one curve)" = "methods",
-                      "Sources (compare standards)"         = "sources"),
+                      "Sources (compare standards)"         = "sources",
+                      "Diagnostics overview (all plates)"   = "overview"),
           selected = "plates")),
       shiny::column(8, shiny::uiOutput(ns("picker")))
     ),
 
     # ---- fit-comparison body (all modes EXCEPT plates_gating) --------------
     shiny::conditionalPanel(
-      condition = "input.mode != 'plates_gating'", ns = ns,
+      condition = "input.mode != 'plates_gating' && input.mode != 'overview'", ns = ns,
       shiny::uiOutput(ns("set_note")),
       shiny::hr(),
       shiny::h4("Overlaid standard curves"),
@@ -181,6 +182,12 @@ stdCurveCompareUI <- function(id) {
     shiny::conditionalPanel(
       condition = "input.mode == 'plates_gating'", ns = ns,
       plateGatingUI(ns("gating"))
+    ),
+
+    # ---- diagnostics overview (own module; diagnostics_overview.R) ---------
+    shiny::conditionalPanel(
+      condition = "input.mode == 'overview'", ns = ns,
+      diagOverviewUI(ns("overview"))
     )
   )
 }
@@ -199,6 +206,15 @@ stdCurveCompareServer <- function(id, pool, scope = NULL,
     # "Plates gating" mode is a self-contained module (sample QC by plate). It
     # reads the same scope; its UI is shown by the conditionalPanel above.
     plateGatingServer("gating", pool = pool, scope = scope_val)
+
+    # "Diagnostics overview" mode (diagnostics_overview.R): a click on a cell opens
+    # that plate in the "All plates" view (the shared selection seeds its pickers).
+    diagOverviewServer("overview", pool = pool, scope = scope_val,
+      source_map = function() .cmp_source_map(pool),
+      on_select = function(curve_id, method) {
+        selected_curve(list(curve_id = curve_id, method = method))
+        shiny::updateRadioButtons(session, "mode", selected = "plates")
+      })
 
     # Scoped curves + labels (batch has multiplate_group_id/antigen/feature;
     # curve_lookup adds plateid). One join drives every picker + label.
@@ -242,7 +258,7 @@ stdCurveCompareServer <- function(id, pool, scope = NULL,
     # that narrows the curve/group list; Mode D uses a position picker instead.
     output$picker <- renderUI({
       # plates_gating owns its own source/antigen/feature filters -> no picker
-      if (identical(input$mode, "plates_gating")) return(NULL)
+      if (identical(input$mode, "plates_gating") || identical(input$mode, "overview")) return(NULL)
       cv <- curves()
       if (is.null(cv)) return(shiny::helpText("No curves in scope yet."))
 
