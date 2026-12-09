@@ -7,7 +7,7 @@ library(testthat)
 suppressMessages(library(plotly))
 if (!exists(".sc_low_end_caption")) .le_src("std_curve_view_module.R")
 if (!exists(".low_end_from_rows")) .le_src("calib_data_access.R")
-if (!exists("fit_diag_build")) .le_src("fit_diagnostics_report.R")
+if (!exists("fit_diag_build")) { .le_src("fit_diagnostics_findings.R"); .le_src("fit_diagnostics_report.R") }
 
 rows <- function(handling = "flag", dil = c(1e5, 3e5), side = c("high", "low"), masked = FALSE, na = NA_character_) {
   data.frame(handling = handling, dilution = dil, side = side, z = c(6.5, -5.1)[seq_along(dil)],

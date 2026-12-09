@@ -1,4 +1,4 @@
-# Map of every finding id of src/fit_diagnostics_report.R (created in .fd_unit and
+# Map of every finding id of src/fit_diagnostics_findings.R (created in .fd_unit and
 # fit_diag_build) to the pattern cards it belongs to, with a one-line short message
 # (at most 120 characters) for the shorter report. A finding with no card has an empty
 # `cards` list and a `reason`. `note` explains a looser link. Not a pattern card: the

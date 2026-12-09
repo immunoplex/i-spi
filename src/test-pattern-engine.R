@@ -533,8 +533,8 @@ test_that("pattern_ctx: frames are filtered to the unit; unavailable frames are 
 })
 
 # ---- finding map ---------------------------------------------------------------------------------------------------------------------
-test_that("finding_card_map covers every finding id of fit_diagnostics_report.R", {
-  src <- readLines(file.path(if (exists("hit")) hit else ".", "fit_diagnostics_report.R"), warn = FALSE, encoding = "UTF-8")
+test_that("finding_card_map covers every finding id of fit_diagnostics_findings.R", {
+  src <- readLines(file.path(if (exists("hit")) hit else ".", "fit_diagnostics_findings.R"), warn = FALSE, encoding = "UTF-8")
   txt <- paste(src, collapse = "\n")
   ids <- unique(c(regmatches(txt, gregexpr("add\\(\"[a-z-]+\"", txt))[[1]], regmatches(txt, gregexpr("finding = \"[a-z-]+\"", txt))[[1]]))
   ids <- sub("^.*\"([a-z-]+)\"$", "\\1", ids)

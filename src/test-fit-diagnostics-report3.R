@@ -17,6 +17,12 @@ if (!exists("pattern_evaluate")) {
   if (is.na(hit)) stop("cannot find src/ -- run from the repo root")
   source(file.path(hit, "pattern_engine.R"))
 }
+# the text builders (fit_diagnostics_report.R) need the findings engine; pattern_engine.R loads only the engine
+if (!exists("fit_diag_notice")) {
+  root <- c(".", "src", "..", "../src")
+  hit  <- root[file.exists(file.path(root, "fit_diagnostics_report.R"))][1]
+  source(file.path(hit, "fit_diagnostics_findings.R")); source(file.path(hit, "fit_diagnostics_report.R"))
+}
 if (!exists("fitDiagnosticsServer")) {
   root <- c(".", "src", "..", "../src")
   source(file.path(root[file.exists(file.path(root, "fit_diagnostics_module.R"))][1], "fit_diagnostics_module.R"))
@@ -341,7 +347,7 @@ test_that("fd_patterns finds the engine when both files are sourced into a local
   hit <- normalizePath(hit, winslash = "/")
   rs <- file.path(R.home("bin"), if (.Platform$OS.type == "windows") "Rscript.exe" else "Rscript")
   code <- sprintf(paste0(
-    "setwd('%s'); srv <- function() { source('fit_diagnostics_report.R', local = TRUE); ",
+    "setwd('%s'); srv <- function() { source('fit_diagnostics_findings.R', local = TRUE); source('fit_diagnostics_report.R', local = TRUE); ",
     "source('pattern_engine.R', local = TRUE); r <- .fd_patterns(list()); ",
     "cat('NOTLOADED=', isTRUE(grepl('not loaded', r$error)), sep = '') }; srv()"), hit)
   out <- suppressWarnings(system2(rs, c("--vanilla", "-e", shQuote(code)), stdout = TRUE, stderr = TRUE))

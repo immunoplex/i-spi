@@ -1236,7 +1236,8 @@ server <- function(input, output, session) {
       source("data_dictionary.R",    local = TRUE)
       source("replicates_module.R",  local = TRUE)   # Data > Raw inputs > Replicates (before the Data tab, which hosts it)
       source("wavelength_subtraction_module.R", local = TRUE)  # Data > Raw inputs > Subtract Wavelengths (needs replicates_module.R)
-      source("fit_diagnostics_report.R", local = TRUE)  # Data > Results > Fit diagnostics (report + assessment)
+      source("fit_diagnostics_findings.R", local = TRUE)  # the findings engine: fetch, findings, thresholds (needed by the report)
+      source("fit_diagnostics_report.R", local = TRUE)  # Data > Results > Fit diagnostics (report + assessment): the text builders
       source("pattern_engine.R", local = TRUE)         # ... its pattern cards (P1-P9, L1-L10): detectors, finding map
       source("fit_diagnostics_module.R", local = TRUE)
       source("diagnostics_overview.R", local = TRUE)   # Compare fits: Diagnostics overview mode (pure functions + small module)

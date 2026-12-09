@@ -15,9 +15,9 @@
 # session and no database. Titles, "In brief" lines, first checks, evidence labels
 # and notes are read from the card YAML (pattern_cards()); nothing is retyped here.
 # Levels, colours and the long table come from diagnostics_overview.R (ov_long,
-# OV_LEVEL_*), the key numbers from pattern_engine.R / fit_diagnostics_report.R.
+# OV_LEVEL_*), the key numbers from pattern_engine.R / fit_diagnostics_findings.R.
 #
-# Needs: fit_diagnostics_report.R, pattern_engine.R, diagnostics_overview.R.
+# Needs: fit_diagnostics_findings.R, fit_diagnostics_report.R, pattern_engine.R, diagnostics_overview.R.
 # The YAML cards themselves are not help topics, so "Full card text" opens a window built
 # from the same YAML that the Fit diagnostics report prints (.fd_card_md); the references
 # link to help topics where a card names one that exists. The help topic generated from
