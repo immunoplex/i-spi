@@ -31,19 +31,30 @@ reads them. v0.1.0 changes nothing that a user sees.
 
 The design note's step 0: split `fit_diagnostics_report.R` into the **findings engine** (moves) and the
 **text builders** (stay in the app, decision 19), with no change in behaviour. It is an I-SPI patch release
-that must come before the move, so that the move is a copy of whole files.
+that must come before the move, so that the move is a copy of whole files. It is **done**: I-SPI 1.12.4, pull request #177.
 
-| Goes to the package (`R/report.R`) | Stays in the app (a new file) |
+**Done in I-SPI 1.12.4 (pull request #177, Shown).** The groups were taken from the call graph, not from the
+function names: the findings file is everything reachable from `fit_diag_fetch`, `fit_diag_build`,
+`fit_diag_severity` and `fit_diag_weak_standard_summary`, plus the constants and caches they use; the text
+builders are the rest. The first proposal (in this plan's earlier text) put some helpers on the wrong side; the
+call graph decided as follows.
+
+| Findings file `fit_diagnostics_findings.R` (goes to the package as `R/report.R` and `R/thresholds.R`): 28 functions and 10 objects | Text builders `fit_diagnostics_report.R` (stay in the app): 25 functions and 3 objects |
 |---|---|
-| `.fd_or`, `.fd_has`, `.fd_id`, `.fd_response_var`, `.fd_platform`, `.fd_json_parse`, `.fd_run_meta`, `.fd_group_overlay`, `.fd_hook_meta`, `.fd_low_end_meta`, `.fd_standard_strength`, `.fd_prov`, `.fd_scale`, `fit_diag_fetch` (rewritten over `con`), `.fd_units`, `.fd_unit`, `.fd_strategy`, `fit_diag_build`, `fit_diag_weak_standard_summary`, `.fd_sev_rank`, `fit_diag_severity`, `.fd_card_map`, `.fd_cards_of`, `.fd_first_sentence_n`, `.fd_first_sentence`, `.fd_short_msg`, `.fd_add_card`, `.fd_patterns`, `.fd_pat_ok`, `.fd_pat_levels`, `.fd_key_evidence`, `.fd_ev_text`, `.fd_fired`, `.fd_pat_action`, `.fd_top_actions`, `pattern_cards_enabled` | `fit_diag_notice`, `.fd_layer1`, `.fd_layer2`, `.fd_layer3`, `.fd_other_findings`, `.fd_pattern_rows`, `.fd_header`, `fit_diag_report_text`, `.fd_ref_md`, `.fd_card_md`, `fit_diag_report_llm`, `fit_diag_report_json`, `.fd_weak_refs` (it calls the help registry), `.fd_md_table`, `.fd_fmt`, `.fd_rz` |
+| `.fd_add_card`, `.fd_card_map`, `.fd_cards_of`, `.fd_fmt`, `.fd_group_overlay`, `.fd_has`, `.fd_hook_meta`, `.fd_id`, `.fd_json_parse`, `.fd_low_end_meta`, `.fd_n`, `.fd_or`, `.fd_patterns`, `.fd_platform`, `.fd_prov`, `.fd_response_var`, `.fd_run_meta`, `.fd_rz`, `.fd_scale`, `.fd_sev_rank`, `.fd_standard_strength`, `.fd_strategy`, `.fd_unit`, `.fd_units`, `fit_diag_build`, `fit_diag_fetch`, `fit_diag_severity`, `fit_diag_weak_standard_summary`; the objects `.FD_GROUP_KEYS`, `FD_LEVEL_RANK`, `FD_PATTERN_KEYS`, `FD_REPORT_VERSION`, `FD_SETTINGS`, `FD_THRESH`, `FD_WEAK_THRESH`, `FD_WEAK_VERDICTS`, `.fd_cache`, `.fd_json_cache` | `.fd_card_md`, `.fd_ev_text`, `.fd_fired`, `.fd_first_sentence`, `.fd_first_sentence_n`, `.fd_header`, `.fd_key_evidence`, `.fd_layer1`, `.fd_layer2`, `.fd_layer3`, `.fd_md_table`, `.fd_other_findings`, `.fd_pat_action`, `.fd_pat_levels`, `.fd_pat_ok`, `.fd_pattern_rows`, `.fd_ref_md`, `.fd_short_msg`, `.fd_top_actions`, `.fd_weak_refs`, `fit_diag_notice`, `fit_diag_report_json`, `fit_diag_report_llm`, `fit_diag_report_text`, `pattern_cards_enabled`; the objects `FD_HOW_TO_READ`, `FD_LLM_PREAMBLE`, `FD_WEAK_STANDARD_TEXT` |
 
-(Proposed, from the function names; shared helpers such as `.fd_fmt` and `.fd_or` are used on both sides and
-are decided at the split by what each function calls. **Hypothesis** until the split is run.) `pattern_cards_enabled()`
-is an app switch and stays in the app.
+Two consequences for later steps:
+* `.fd_short_msg`, `.fd_first_sentence` and `.fd_first_sentence_n` (the one-line form of a finding, built from the
+  finding map) are on the builders' side because only builders call them today. The design stores
+  `short_message` in `calib_diag_finding` (section 5), so when the worker starts storing findings these three
+  helpers move into the package with the finding map; that is decided at that step, not here.
+* `.fd_key_evidence` (the key evidence name of a fired pattern) is also a builders' helper today; the key names
+  themselves, `FD_PATTERN_KEYS`, are in the findings file and become the stored `pattern_keys_json`.
 
-**Check:** the existing tests pass unmodified, and for one experiment of project 17 the notice, layers 1 and 2
-and the strip text are **identical before and after** (the saved frames of the earlier speed-up check serve as
-the input). This step is I-SPI **1.12.4**, no new setting, no visible change.
+**Check, as run:** every one of the 66 objects the old file defined is defined after with identical text and
+value, none in both files, no function of the findings file calls a text builder; the app's whole test suite
+gives the same result file by file on the unchanged code and on the split code (4,592 expectations pass, and the
+same 16 fail and 6 error in the same six files in both).
 
 ## 4. What moves, and what each file becomes
 
