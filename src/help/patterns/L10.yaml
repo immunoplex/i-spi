@@ -8,7 +8,7 @@ first_checks:
 - See the upper-end guide (pattern P4)
 - Report the plate as signal only, or rebuild the standard
 signature: |-
-  The whole dilution series is flat or very weak: the standard never rises far above the blank. Only 5% of flagged curves have a signal range below 0.5 on the logarithmic scale, and masking does not correct them. An example is one IgG4 antigen of project 50.
+  The whole dilution series is flat or very weak: the standard never rises far above the blank. Only 5% of flagged curves have a signal range below 0.5 on the logarithmic scale, and masking does not correct them. An example is one antigen of project 50.
 detector:
   fn: detect_L10
   assess: auto
@@ -43,7 +43,7 @@ rows:
     The series is flat or weak, so the standard is at fault. See the upper-end guide.
   seen:
   - |-
-    The whole dilution series is flat or very weak: the standard never rises far above the blank. Only 5% of flagged curves have a signal range below 0.5 on the logarithmic scale, and masking does not correct them. An example is one IgG4 antigen of project 50.
+    The whole dilution series is flat or very weak: the standard never rises far above the blank. Only 5% of flagged curves have a signal range below 0.5 on the logarithmic scale, and masking does not correct them. An example is one antigen of project 50.
   mechanisms:
   - text: |-
       A standard serum that contains little of the analyte, or a mismatched standard: **shown** for IgG1 and **hypothesis** for IgG3 against the pertussis reference serum (upper-end guide; the comparison is to be extended to the other subclasses, including IgG2)

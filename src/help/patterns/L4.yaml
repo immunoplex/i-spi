@@ -10,7 +10,7 @@ first_checks:
 - |-
   Replicate blank wells, and whether the blank agrees across plates
 signature: |-
-  Several dilute wells scatter, the lowest standards disagree, and the fitted floor moves from plate to plate. Examples in projects 17 and 50 are one IgG1 antigen of project 50 and the ADNP experiment of project 17.
+  Several dilute wells scatter, the lowest standards disagree, and the fitted floor moves from plate to plate. Examples in projects 17 and 50 are one antigen of project 50 and one functional-readout experiment of project 17.
 detector:
   fn: detect_L4
   assess: partial
@@ -49,7 +49,7 @@ rows:
     Several dilute wells scatter and the floor moves between plates. Check the number of beads and the blank wells, and treat the floor as unresolved.
   seen:
   - |-
-    Several dilute wells scatter, the lowest standards disagree, and the fitted floor moves from plate to plate. Examples in projects 17 and 50 are one IgG1 antigen of project 50 and the ADNP experiment of project 17.
+    Several dilute wells scatter, the lowest standards disagree, and the fitted floor moves from plate to plate. Examples in projects 17 and 50 are one antigen of project 50 and one functional-readout experiment of project 17.
   mechanisms:
   - text: |-
       A background subtracted by the instrument at the level of single beads, together with a low bead count: the effect is **shown** in one model system (Jacobson et al. 2006: subtraction produced many zero values and a higher variance at low signal, and precision improved as more beads were read); the explanation, random counting noise in the subtracted background, is the authors' reasoning and was not tested, and is therefore **supported**
@@ -92,7 +92,7 @@ rows:
   - |-
     A bead that carries no antigen, in the same well, that also reads high
   ispi_shows: |-
-    A wide spread of the floor across plates; a floor that is not at the blank; often a share of flagged curves above 10% (for example, 38.5% of the assessable curves of the ADNP experiment of project 17, at four times the typical scatter)
+    A wide spread of the floor across plates; a floor that is not at the blank; often a share of flagged curves above 10% (for example, 38.5% of the assessable curves of one functional-readout experiment of project 17, at four times the typical scatter)
   response:
   - Treat the floor as unresolved and read the limits with care
   - |-

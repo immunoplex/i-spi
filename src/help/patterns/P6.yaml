@@ -9,7 +9,7 @@ first_checks:
 - |-
   Report samples above the highest included standard as censored
 signature: |-
-  Three or more top levels are clearly affected; or, after masking, the remaining standards are still climbing. The upper asymptote lies at its bound, and the ULOQ is missing or very low. In project 17, for the IgG4 experiment, the asymptote was at its bound for 146 of 330 curves after masking by rule (64 under the earlier practice).
+  Three or more top levels are clearly affected; or, after masking, the remaining standards are still climbing. The upper asymptote lies at its bound, and the ULOQ is missing or very low. In project 17, for one subclass experiment, the asymptote was at its bound for 146 of 330 curves after masking by rule (64 under the earlier practice).
 detector:
   fn: detect_P6
   assess: auto
@@ -44,7 +44,7 @@ rows:
     Three or more top levels are affected, or masking leaves a curve that is still rising. The upper range is unresolved; change the standard series and report the samples above the highest included standard as censored.
   seen:
   - |-
-    Three or more top levels are clearly affected; or, after masking, the remaining standards are still climbing. The upper asymptote lies at its bound, and the ULOQ is missing or very low. In project 17, for the IgG4 experiment, the asymptote was at its bound for 146 of 330 curves after masking by rule (64 under the earlier practice).
+    Three or more top levels are clearly affected; or, after masking, the remaining standards are still climbing. The upper asymptote lies at its bound, and the ULOQ is missing or very low. In project 17, for one subclass experiment, the asymptote was at its bound for 146 of 330 curves after masking by rule (64 under the earlier practice).
   mechanisms:
   - text: |-
       The same as for P5, but the dilution series never captured the plateau before the hook began, so that masking leaves too little of the curve: **shown** as a pattern (Section 8.7); the cause of the hook is as uncertain as for P5
