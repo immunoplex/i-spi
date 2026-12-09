@@ -66,7 +66,7 @@ rows:
     refs:
     - Tu and Bennett 2017
   - text: |-
-      Competition or displacement on the bead: **hypothesis**. It would fit the minor subclasses, but hooks are as common for the feature labelled IgG (72% of curves) and for Total_IgG (59%) as for IgG2 to IgG4 (56% to 67%), and less common for IgG1 (33%; Section 8.6), so that it cannot be the whole explanation
+      Competition or displacement on the bead: **hypothesis**. It would fit the minor subclasses, but hooks are as common for the two features labelled IgG and Total_IgG (59% to 72% of curves) as for the three minor subclasses (56% to 67%), and less common for the main subclass (33%; Section 8.6), so that it cannot be the whole explanation
     labels:
     - Hypothesis
     refs: []

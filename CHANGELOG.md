@@ -5,6 +5,15 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
+## Unreleased — Pattern cards: names masked in five cards
+
+The cards will be published in the `curveRpatterns` package, so the sentences that named a subclass with an
+antigen, a functional readout, or an antigen are reworded (no change to any threshold, rule, evidence label or
+card id). Edits: L10 and L4 (the example antigen of project 50 and the functional-readout experiment of project 17
+no longer named), P4 (antigen names removed; the pertussis reference serum stays), P5 (the per-feature hook shares
+grouped), P6 (the subclass of the project 17 example not named). `docs/patterns.md` and the pattern help notes are
+generated again. The card tests pass as before. Cited published sources are unchanged.
+
 ## v1.12.4 — The fit diagnostics report file split in two (no change in behaviour)
 
 Nothing a user sees changes: no new setting, no change to the database, no change to any

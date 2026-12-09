@@ -236,7 +236,7 @@ Pattern P4, upper end of the curve.
 
 **Why it happens** (the likely causes, each with its evidence label):
 
-- Composition of the standard: **shown** for IgG1 and **hypothesis** for IgG3. In I-SPI data the IgG1 standard was weak for diphtheria, polio and the pentamer only when the WHO pertussis antiserum was used, which carries no units for those antigens, and was sound with the in-house standard (Section 8.5). For IgG3 no comparison with another standard has been made (Section 9), so that the explanation is a hypothesis there. The comparison of standards is to be extended to the other subclasses, including IgG2. The subclass profile belongs to the person and not to the antigen, so that a pool can be low in IgG3 against every antigen while some samples are rich in it: in one published figure a pooled control gave about 50 to 80 MFI in IgG2, IgG3 and IgG4 on one bead, while one subject reached about 10,000 MFI in IgG3 (Brown et al. 2012, Figure 1C; values read from the figure) (Evidence label: Shown, Hypothesis)
+- Composition of the standard: **shown** for IgG1 and **hypothesis** for IgG3. In I-SPI data the IgG1 standard was weak for some antigens only when the WHO pertussis antiserum was used, which carries no units for those antigens, and was sound with the in-house standard (Section 8.5). For IgG3 no comparison with another standard has been made (Section 9), so that the explanation is a hypothesis there. The comparison of standards is to be extended to the other subclasses, including IgG2. The subclass profile belongs to the person and not to the antigen, so that a pool can be low in IgG3 against every antigen while some samples are rich in it: in one published figure a pooled control gave about 50 to 80 MFI in IgG2, IgG3 and IgG4 on one bead, while one subject reached about 10,000 MFI in IgG3 (Brown et al. 2012, Figure 1C; values read from the figure) (Evidence label: Shown, Hypothesis)
 - Competition between subclasses: **hypothesis**. Abundant IgG1 might occupy most antigen sites and cap a minor subclass at its share of the serum. Brown et al. (2012) report that antibodies to the same site compete, but state the supporting data as not shown, and no source has tested competition between subclasses (Evidence label: Hypothesis)
 - A detection reagent that reads the standard and the samples differently: **supported**. Howie et al. (2017) tested subclass reagents on recombinant antibodies of known type, read on red blood cells: both monoclonal anti-IgG3 reagents missed one IgG3 variant, and polyclonal anti-IgG3 reagents also detected two IgG1 variants at about 10% to 18% of the signal given by the correct target (stain index). Diluting the reagent did not remove the cross-reaction. A blind spot of a monoclonal reagent would make samples read lower, so it cannot by itself explain samples above a standard; a cross-reaction of a polyclonal reagent could raise the apparent IgG3 of samples rich in IgG1 (**hypothesis**) (Evidence label: Supported, Hypothesis)
 - Antibody that binds to the bead itself and adds signal in some samples: **shown** for the assay studied. In a bead assay for antibodies to pneumococcal polysaccharides, 33 sera that gave very high false-positive results (about 15 of every 1,000 sera tested) read between 905 and 18,674 MFI on beads that carried no antigen, against 38 MFI for a control serum, and a change of the bead buffer removed on average 99.7% of that signal (Pickering et al. 2010; one lot of one bead type, one laboratory and a small panel of sera) (Evidence label: Shown)
@@ -319,7 +319,7 @@ Pattern P5, upper end of the curve.
 **Why it happens** (the likely causes, each with its evidence label):
 
 - Matrix at high serum concentration: **supported**. The top standard carries much more serum than a sample diluted for the study (for example 1:10 against 1:200). Tu and Bennett (2017) list the high-dose hook among the interferences caused by matrix components, without any treatment of it; that the serum concentration is the cause here is reasoning of the I-SPI team (Evidence label: Supported)
-- Competition or displacement on the bead: **hypothesis**. It would fit the minor subclasses, but hooks are as common for the feature labelled IgG (72% of curves) and for Total_IgG (59%) as for IgG2 to IgG4 (56% to 67%), and less common for IgG1 (33%; Section 8.6), so that it cannot be the whole explanation (Evidence label: Hypothesis)
+- Competition or displacement on the bead: **hypothesis**. It would fit the minor subclasses, but hooks are as common for the two features labelled IgG and Total_IgG (59% to 72% of curves) as for the three minor subclasses (56% to 67%), and less common for the main subclass (33%; Section 8.6), so that it cannot be the whole explanation (Evidence label: Hypothesis)
 - Crowding on the bead, where dense bound antibody hinders the detection reagent: **hypothesis** (Evidence label: Hypothesis)
 - Antigen excess in solution: **supported** as a principle, in another assay. Egner et al. (2016) show in a laboratory assay of total IgG4, in which antibody and antigen react in solution, that one signal can be produced by a sample in antibody excess and by a sample in antigen excess, so that one reading is falsely low (7 to 83 times too low in their series). The antigen is fixed on the bead in a bead array, so that this is not the mechanism of a bead assay (Evidence label: Supported)
 
@@ -381,7 +381,7 @@ Pattern P6, upper end of the curve.
 
 **What it looks like.**
 
-- Three or more top levels are clearly affected; or, after masking, the remaining standards are still climbing. The upper asymptote lies at its bound, and the ULOQ is missing or very low. In project 17, for the IgG4 experiment, the asymptote was at its bound for 146 of 330 curves after masking by rule (64 under the earlier practice).
+- Three or more top levels are clearly affected; or, after masking, the remaining standards are still climbing. The upper asymptote lies at its bound, and the ULOQ is missing or very low. In project 17, for one subclass experiment, the asymptote was at its bound for 146 of 330 curves after masking by rule (64 under the earlier practice).
 
 **Why it happens** (the likely causes, each with its evidence label):
 
@@ -770,7 +770,7 @@ Pattern L4, lower end of the curve.
 
 **What it looks like.**
 
-- Several dilute wells scatter, the lowest standards disagree, and the fitted floor moves from plate to plate. Examples in projects 17 and 50 are one IgG1 antigen of project 50 and the ADNP experiment of project 17.
+- Several dilute wells scatter, the lowest standards disagree, and the fitted floor moves from plate to plate. Examples in projects 17 and 50 are one antigen of project 50 and one functional-readout experiment of project 17.
 
 **Why it happens** (the likely causes, each with its evidence label):
 
@@ -791,7 +791,7 @@ Pattern L4, lower end of the curve.
 - The bead count for each region and well: scatter that shrinks when more beads are read is count noise
 - Replicate blank wells, and whether the blank agrees across plates
 
-**What I-SPI shows.** A wide spread of the floor across plates; a floor that is not at the blank; often a share of flagged curves above 10% (for example, 38.5% of the assessable curves of the ADNP experiment of project 17, at four times the typical scatter)
+**What I-SPI shows.** A wide spread of the floor across plates; a floor that is not at the blank; often a share of flagged curves above 10% (for example, 38.5% of the assessable curves of one functional-readout experiment of project 17, at four times the typical scatter)
 
 **What to do.**
 
@@ -1121,7 +1121,7 @@ Pattern L10, lower end of the curve.
 
 **What it looks like.**
 
-- The whole dilution series is flat or very weak: the standard never rises far above the blank. Only 5% of flagged curves have a signal range below 0.5 on the logarithmic scale, and masking does not correct them. An example is one IgG4 antigen of project 50.
+- The whole dilution series is flat or very weak: the standard never rises far above the blank. Only 5% of flagged curves have a signal range below 0.5 on the logarithmic scale, and masking does not correct them. An example is one antigen of project 50.
 
 **Why it happens** (the likely causes, each with its evidence label):
 
