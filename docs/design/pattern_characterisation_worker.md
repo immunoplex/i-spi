@@ -638,6 +638,28 @@ Decided for the first version (decision 42): **everything that makes a database 
 
 The retired sequences' tables stay in existing databases until the owner drops them with a reviewed `psql` script; the generator never drops.
 
+#### 5a. First scratch build and comparison with the live database (Shown)
+
+**Method.** A scratch PostgreSQL 16 database was loaded with `00_schemas.sql`, `10_ispi_core.sql`, `15_fresh_install.sql` and the current curveRcore `R/calib_schema.sql` (v0.14.2), stopping at the first error. Its catalogue (tables, views, columns, constraints, indexes) was then compared with the live preprod database, read-only, through `pg_catalog` (not `information_schema`, which hides objects the role cannot select: **47 of the 94 objects are not selectable by the worker's role**).
+
+| Result | Finding |
+|---|---|
+| Load | **All four files load without error**: 39 tables, 6 views, 13 sequences, 6 functions, 2 triggers. The two-file layout, core first, works (decisions 40 and 47) |
+| Size | Live: 94 objects (81 tables, 13 views). Scratch: 45 (39 tables, 6 views). **All 45 scratch objects exist live with identical columns** (no column on either side only) |
+| Live only: legacy | 21 tables of `bayes_*` (7), `freq_*` (8) and `best_*` (6): retired (decision 46) |
+| Live only: not legacy-prefixed (28) | Tables and views with **no reference** in the app, worker or packages: `db_control_results`, `db_control_samples`, `db_standard_curves`, `dev_curves`, `mbaa_samples`, `tmp_glance`, `tmp_pred`, `tmp_samp`, `curve_lookup_canon`, `blank_unmasked`, `control_unmasked`, `header_unmasked`, `standard_unmasked`, `antigen_feature_settings_static_backup`, and the unreferenced `xmap_*` tables (decision 49); **retired by the rule of decision 49** |
+| Live only: **in use, missing from the files** | **`antigen_feature_settings`** is a **view** that the worker (`worker_curveR.R`) and the app (`calib_data_access.R`) read for the standard-curve concentration, model forms and blank handling; **`xmap_dilution_analysis`** and **`xmap_study_config`** (their sequences are carried, decision 46); **`sample_unmasked`**, named in `flatten_and_save.R` as the source of a column of `sample_for_fit` in production; **`madi_lumi_users.users`** (referenced six times in the repositories; its use was not read). A new database from the current files **lacks** these |
+| Drift in a shared table | `calib_samples.agroup` is `varchar(128)` live and `varchar(40)` in the snapshot; the constraint **`calib_samples_pcov_gate_class_chk` exists live and not in the snapshot**; **11 indexes exist live and not in the snapshot or the core file** (`idx_calib_samples_patient`, `idx_calib_samples_agroup`, `idx_calib_fit_best`, `idx_calib_settings_scope`, `ix_calib_standards_cm`, three on `curve_lookup`, `annotation_level_one_referent`, and one each on `xmap_header` and `xmap_sample`). **The hand-kept snapshot has fallen behind production**, which is the case the drift test exists for |
+| One known difference | `curve_lookup_real_project_chk` is `project_id >= 16` live and `project_id > 0` in a new database (`15_fresh_install.sql`) |
+| **Text is not comparable across server versions** | The live server is **PostgreSQL 14.12**, the scratch 16. The same constraint is deparsed differently (`ARRAY['integer'::character varying, ...]` against `ARRAY[('integer'::character varying)::text, ...]`), and every foreign key differs by schema qualification and `search_path`. A comparison of `pg_get_constraintdef` text between two servers **gives false differences** |
+
+**Consequences for the design** (proposed unless marked):
+
+1. **The generator builds its scratch database on the target's own server** (the earlier "needs the right to create a database" item becomes a requirement), so both sides are deparsed by the same version, and it fixes `search_path` before comparing. A CI run on PostgreSQL 16 is a test of the generator, not of a live database.
+2. **Snapshot catch-up comes first in 0.15.0**: the live-only objects in use above, the missing constraint, indexes and the column width are brought into the snapshot (each checked against the migration that created it), because otherwise the first generated script would try to add them to a database that has them.
+3. **An allowed-difference list** for the known case (`curve_lookup_real_project_chk`), shown in the script header and never silently ignored. Question 50.
+4. The earlier hypothesis that missing last values mean "never used" is **weakened**: for objects the role cannot select the value is hidden. Decision 49 stands because it rests on code references, not on the values.
+
 #### 6. The history: 001 to 017, which of them change data, and the data scripts
 
 **Moved by an ordinary commit (decision 35).** The files are copied into `inst/sql/history/`
@@ -1490,11 +1512,13 @@ Work items and how each is verified, in the order of section 10.
 | Link rot in the reference list | Section 9.6 |
 | Quarto and its use in CI are untested here | The one-chapter prototype is the first build step |
 
-**Open questions.** Decisions 14 to 38, 40 to 49 and G are in the table at the top. One item is open:
+**Open questions.** Decisions 14 to 38, 40 to 49 and G are in the table at the top. These are open:
 
 | # | Question | Status |
 |---|---|---|
 | 39 | The wording of the AI use statement and `AI_USE.md` | **The owner will write it later**, before v0.2.0 |
+| 50 | What the snapshot says for `curve_lookup_real_project_chk` (`project_id >= 16` in production, `> 0` for a new database) | **Proposed:** the snapshot carries `> 0`, production is an allowed difference listed in the generator's configuration, and the script header names it |
+| 51 | Which of the live-only objects in use go into `core_schema.sql`: `antigen_feature_settings`, `xmap_dilution_analysis`, `xmap_study_config`, `sample_unmasked`, `madi_lumi_users.users` | **Proposed:** the first three yes (read by the worker or the app, or their sequences are carried); the last two after the owner confirms what the production views and the app need |
 
 ## 13. What was verified, and what could not be
 
