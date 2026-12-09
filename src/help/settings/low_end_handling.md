@@ -40,7 +40,7 @@ is the number of most dilute calibrator levels checked. **Sides**: both
 one curve; 0 = no cap. **Minimum plates** (default 6): plates a fit group needs
 for the cross-plate reference.
 
-**What to expect.** In the two GAPS studies we assessed, about 7% of curves carried
+**What to expect.** In the two studies we assessed, about 7% of curves carried
 one flagged well, concentrated in a few experiments and antigens. Masking made
 the fits more stable (more curves with an eligible model, tighter residuals) but
 changed the chosen model on about a third of the curves it touched, and the
