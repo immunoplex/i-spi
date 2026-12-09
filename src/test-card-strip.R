@@ -7,6 +7,8 @@
 library(testthat)
 .cs_find <- function(f) for (p in c(f, file.path("src", f))) if (file.exists(p)) return(p)
 if (!exists("pattern_evaluate")) source(.cs_find("pattern_engine.R"))
+# the text builders (fit_diagnostics_report.R) need the findings engine; pattern_engine.R loads only the engine
+if (!exists("fit_diag_notice")) { source(.cs_find("fit_diagnostics_findings.R")); source(.cs_find("fit_diagnostics_report.R")) }
 if (!exists("fitDiagnosticsServer")) source(.cs_find("fit_diagnostics_module.R"))
 if (!exists("help_icon")) source(.cs_find("help_utils.R"))
 if (!exists("ov_long")) source(.cs_find("diagnostics_overview.R"))

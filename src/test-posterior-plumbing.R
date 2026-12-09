@@ -11,7 +11,7 @@ library(testthat)
 suppressMessages(library(plotly))
 if (!exists("posterior_estimates_param")) .pp_src("std_curve_calc_module.R")
 if (!exists("CALIB_SAMPLES_OOR_COLS")) .pp_src("calib_data_access.R")
-if (!exists("FD_SETTINGS")) .pp_src("fit_diagnostics_report.R")
+if (!exists("FD_SETTINGS")) .pp_src("fit_diagnostics_findings.R")
 
 test_that("Compute fits sends posterior_estimates only for an explicit choice", {
   expect_null(posterior_estimates_param("settings"))       # the cascade decides

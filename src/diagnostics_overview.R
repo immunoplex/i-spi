@@ -11,7 +11,7 @@
 # the 19 pattern cards). No Shiny, no database. The little Shiny module at the end
 # (diagOverviewUI / diagOverviewServer) only fetches, builds and renders.
 #
-# Needs fit_diagnostics_report.R and pattern_engine.R (FD_PATTERN_KEYS,
+# Needs fit_diagnostics_findings.R, fit_diagnostics_report.R and pattern_engine.R (FD_PATTERN_KEYS,
 # .fd_key_evidence, .fd_layer1, fit_diag_notice, finding_card_map).
 # Levels: detected, indicated, not_detected, not_assessed. not_assessed is drawn
 # hatched and is never presented as "fine".

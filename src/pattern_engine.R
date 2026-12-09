@@ -3,7 +3,7 @@
 # L1-L10 lower end) apply to each fit unit and curve.
 #
 # Pure R: no database, no Shiny, no global state. Built on the same frames that
-# fit_diagnostics_report.R already works with (.fd_unit), reusing its helpers.
+# fit_diagnostics_findings.R already works with (.fd_unit), reusing its helpers.
 #
 #   d     <- fit_diag_fetch(pool, project, study, experiment)        # as the report
 #   extra <- list(std_wells = <calib_standards rows>,                # optional frames
@@ -31,15 +31,15 @@
 # patterns themselves carry the label of their card.
 # =============================================================================
 
-# ---- locate and load the report helpers (pure functions) ----------------------
+# ---- locate and load the findings engine (pure functions) ----------------------
 .pe_src_dir <- local({
   cand <- c(".", "src", "..", "../src")
-  hit <- cand[file.exists(file.path(cand, "fit_diagnostics_report.R"))][1]
+  hit <- cand[file.exists(file.path(cand, "fit_diagnostics_findings.R"))][1]
   if (is.na(hit)) NA_character_ else hit
 })
 if (!exists("FD_THRESH") || !exists(".fd_unit")) {
-  if (is.na(.pe_src_dir)) stop("pattern_engine.R: cannot find fit_diagnostics_report.R (run from src/)")
-  source(file.path(.pe_src_dir, "fit_diagnostics_report.R"))
+  if (is.na(.pe_src_dir)) stop("pattern_engine.R: cannot find fit_diagnostics_findings.R (run from src/)")
+  source(file.path(.pe_src_dir, "fit_diagnostics_findings.R"))
 }
 
 PATTERN_RULE_VERSION <- "cards-1.0"
@@ -51,7 +51,7 @@ pattern_rule_version <- function() PATTERN_RULE_VERSION
 # Every cut-off of the accepted threshold proposals. One entry per number:
 #   value   the number            source  where it lives (FD_THRESH$..., FD_WEAK_THRESH$...
 #   label   evidence label        desc    meaning        status  who accepted it
-# Numbers that already exist in fit_diagnostics_report.R are taken from there by
+# Numbers that already exist in fit_diagnostics_findings.R are taken from there by
 # reference (never typed twice).
 .pt <- function(value, source, desc, label = "Convention", status = "accepted by owner")
   list(value = value, source = source, label = label, desc = desc, status = status)
@@ -1145,7 +1145,7 @@ pattern_summary <- function(df) {
 # FINDING -> CARD MAP
 # =============================================================================
 # finding_card_map(file): src/help/patterns/finding_map.yaml as a data frame, one row per finding id of
-# fit_diagnostics_report.R: finding, cards (list column: card ids, empty when the finding belongs to no
+# fit_diagnostics_findings.R: finding, cards (list column: card ids, empty when the finding belongs to no
 # card), reason (why there is no card, or a note), short_message (at most 120 characters, for the shorter
 # report).
 finding_card_map <- function(file = NULL) {

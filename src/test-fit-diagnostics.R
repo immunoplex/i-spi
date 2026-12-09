@@ -4,10 +4,11 @@
 # =============================================================================
 library(testthat)
 
-if (!exists("fit_diag_build")) {
+if (!exists("fit_diag_notice")) {   # the text builders; they need the findings engine, loaded first below
   root <- c(".", "src", "..", "../src")
   hit  <- root[file.exists(file.path(root, "fit_diagnostics_report.R"))][1]
   if (is.na(hit)) stop("cannot find src/ -- run from the repo root")
+  source(file.path(hit, "fit_diagnostics_findings.R"))
   source(file.path(hit, "fit_diagnostics_report.R"))
 }
 

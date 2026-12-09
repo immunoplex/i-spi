@@ -5,6 +5,38 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
+## v1.12.4 — The fit diagnostics report file split in two (no change in behaviour)
+
+Nothing a user sees changes: no new setting, no change to the database, no change to any
+number or text. The file `src/fit_diagnostics_report.R` held two kinds of code, and they are now
+two files, so that the part that works out the findings can move into its own package
+(`curveRpatterns`, see `docs/design/curverpatterns_v0.1.0_plan.md`) while the text builders stay in
+the app.
+
+### Changed
+- **`src/fit_diagnostics_findings.R` (new)** holds the findings engine: fetching one experiment's
+  stored fit tables (`fit_diag_fetch`), building the findings of each fit unit (`fit_diag_build`,
+  `.fd_unit`, `.fd_strategy` and the helpers they use), the severity and weak-standard summaries, the
+  thresholds and versions (`FD_THRESH`, `FD_WEAK_THRESH`, `FD_REPORT_VERSION`, ...), the pattern key
+  names and the finding map reader. 28 functions and 10 objects.
+- **`src/fit_diagnostics_report.R`** keeps the text builders: the notice, the three layers, the
+  Markdown, JSON and LLM reports, the card text and the reference lines (28 objects). It needs the
+  findings file, which `app.R` now sources first.
+- **`src/pattern_engine.R`** loads the findings file (it needs the engine's helpers, not the text
+  builders). Tests that source the files, and the tests that read the findings file for the finding
+  ids, load the new file; no test expectation was changed.
+
+### Checked
+- **A pure move.** Sourcing the old file and the two new files, every one of the 66 objects the old
+  file defined is defined after with the same text and the same value, none is defined in both files,
+  and no function of the findings file calls a function of the text-builder file.
+- **The app's own tests give the same result before and after, file by file:** 4,592 expectations pass
+  and the same 16 fail and 6 error in the same six files on the unchanged code and on the split code (they
+  fail on the unchanged code of this machine too: `test-card-strip`, `test-fit-diagnostics`,
+  `test-help-registry`, `test-linearity`, `test-linearity-stored` and `test-posterior-plumbing`, with
+  the same counts in both). The tests of the engine, the cards and the card documentation
+  pass as before.
+
 ## v1.12.3 — Pattern cards switched off by default
 
 The pattern cards still slowed the app after v1.12.2: one report for a large experiment of project 17
