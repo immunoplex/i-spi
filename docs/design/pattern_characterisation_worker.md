@@ -60,8 +60,11 @@ other data. curveRcore owns the schema, the migrations, the contract and the sna
 | 41 | Migration 000 | **Dropped.** It existed only to create the five tables that no migration creates, so the chain of migrations could rebuild a database from empty. New databases load the snapshot and existing ones use the generated migration | Removes the "migrations alone cannot rebuild from empty" problem and the from-empty test (section 5) |
 | 42 | Scope of the generator's first version | **Everything a functioning database needs, not only tables and columns:** tables, columns, **sequences** (including those behind serial and identity columns), column defaults, **constraints** (primary key, unique, foreign key, check, not null), indexes, views, **functions and triggers**, and the ledger bootstrap. Type changes, renames, drops, data backfills and changes that existing rows would violate stay REVIEW blocks or refusals, each added with its round-trip test when a release needs it | Section 4 (table and scope), the round-trip tests with seeded sequences, constraints and a trigger (section 5), the effort estimate |
 | 43 | Who generates the script for each existing database | **The owner's workstation, or a CI job, with read-only access to the database's structure**; the operator runs only `psql`; the reviewed script is kept with the change record, outside git | Section 5, subsection 9; `i-spi-deployment` how-to |
-| 45 | What the generator maintains | **All project tables, not only `calib_*`.** The generator maintains every table, sequence, constraint, index, view, function and trigger of the I-SPI project schemas (`madi_results`, `madi_lumi_users`, and `public.add_project_access_key()` that a project trigger calls), minus the retired objects of decision 46. The snapshot therefore holds the **whole project schema**: the core part starts from `i-spi-deployment/db/10_ispi_core.sql` and the calib part from the existing snapshot; the deployment files `10` and `20` are replaced by it | Sections 4 and 5; the effort of 0.15.0; decisions 34 and 40; question 47 |
-| 46 | Which sequences the snapshot carries | **Carried (accepted):** sequences of the calib tables (`calib_settings`, and `control_reference`, **confirmed** as a calib table), of `curve_lookup`, of the `xmap_*` tables **with a recorded last value** (`xmap_antigen_family`, `xmap_buffer`, `xmap_control`, `xmap_dilution_analysis`, `xmap_header`, `xmap_planned_visit`, `xmap_sample`, `xmap_standard`, `xmap_study_config`, `xmap_users` twice), and **`madi_lumi_users.projects_project_id_seq`**. **Retired (accepted):** all sequences of the `bayes_*` (6), `freq_*` (8) and `best_*` (6) tables, which means **their tables are not in the snapshot** and a new database does not get them; existing databases keep them until the owner drops them with a reviewed `psql` script. **To evaluate:** the rest (section 5, "Sequences still to evaluate") | Section 5; the generator never drops |
+| 45 | What the generator maintains | **All project tables, not only `calib_*`.** The generator maintains every table, sequence, constraint, index, view, function and trigger of the I-SPI project schemas (`madi_results`, `madi_lumi_users`, and `public.add_project_access_key()` that a project trigger calls), minus the retired objects of decision 46. The snapshot therefore holds the **whole project schema**: the core part starts from `i-spi-deployment/db/10_ispi_core.sql` and the calib part from the existing snapshot; the deployment files `10` and `20` are replaced by it | Sections 4 and 5; the effort of 0.15.0; decisions 34 and 40; decision 47 |
+| 46 | Which sequences the snapshot carries | **Carried (accepted):** sequences of the calib tables (`calib_settings`, and `control_reference`, **confirmed** as a calib table), of `curve_lookup`, of the `xmap_*` tables **with a recorded last value** (`xmap_antigen_family`, `xmap_buffer`, `xmap_control`, `xmap_dilution_analysis`, `xmap_header`, `xmap_planned_visit`, `xmap_sample`, `xmap_standard`, `xmap_study_config`, `xmap_users` twice), and **`madi_lumi_users.projects_project_id_seq`**. **Retired (accepted):** all sequences of the `bayes_*` (6), `freq_*` (8) and `best_*` (6) tables, which means **their tables are not in the snapshot** and a new database does not get them; existing databases keep them until the owner drops them with a reviewed `psql` script. **Decided by the rule of decision 49:** everything else is retired | Section 5; the generator never drops |
+| 47 | The files of the snapshot | **Two files, one release, one version line, one checksum manifest**: `calib_schema.sql` and `core_schema.sql`, loaded in that order. **Both are required and both are maintained, checked and drift-tested the same way**; the names only record where each part came from, not a difference in importance | Sections 4 and 5; `i-spi-deployment` documents two `psql` steps |
+| 48 | Objects that go with the retired tables | List the **dependent views and functions from the catalogue**, remove the dead code references first (for example the `best_*` map in `db_functions.R`), and **carry nothing that only a retired table needs** | Build checklist (section 11) |
+| 49 | The remaining sequences | **Rule: retire every sequence attached to a table that is not a place where the current app needs to store data or to refer to it.** Applied (section 5): `xmap_dilution_parameters` (only cloned and deleted, as an optional table), `xmap_standard_fits` (its one reader has no caller), `users_user_id_seq` (no use in the app), the seven unreferenced `xmap_*` sequences, `antigen_feature_settings_static_backup` are **retired**. The sequences of other applications' schemas (`madi_lumi_reader_outliers`, `madi_vendor_export`) are **outside this schema** | Section 5 |
 | G | The guide and the website | The guide lives in `curveRpatterns`; the package's GitHub Pages site is its home, with a table of contents and a reference section of live links, cited and listed both ways | A separate workstream (section 9) |
 
 Questions 10, 12 and 13 of the first list were checks, not decisions; they are in the test plan
@@ -620,17 +623,20 @@ Decided for the first version (decision 42): **everything that makes a database 
 | Local runs | Each test that needs a database starts with `skip_if_no_pg()`, which skips when no Postgres, `psql` or `pg_dump` is found; registry-only tests need none | `devtools::test()` passes without a Postgres |
 | For 0.15.0 | The previous snapshot is the **old `R/calib_schema.sql` at v0.14.2**, from the tag | The generated script adds the ten new tables and the ledger |
 
-**Sequences still to evaluate** (Shown by search of the app, the worker and the three packages; whether each code path is live was not traced):
+**Sequences decided by the rule of decision 49** (Shown by search of the app, the worker and the three packages):
 
-| Sequence (table) | What the code does | Proposal |
+| Sequence (table) | Evidence | Outcome |
 |---|---|---|
-| `xmap_dilution_parameters_id_seq` (unowned; no recorded value) | The app clones and deletes its rows by study; it is listed as a legacy optional table | Evaluate: carried only if a study still has rows |
-| `xmap_standard_fits` (no recorded value) | `plate_ops.R` reads it | Evaluate: a read of a legacy table needs no sequence |
-| `madi_lumi_users.projects_project_id_seq` (last value 121) and `users_user_id_seq` | The app adds projects; `10_ispi_core.sql` defines the project sequence | Evaluate: in use, but in another schema than the 44 |
-| `xmap_arm_reference`, `xmap_profile`, `xmap_sample_timing`, `xmap_standard_fit_tab`, `xmap_standard_preds`, `xmap_standard_stor`, `xmap_subjects` (no recorded value) | No reference found in the app, the worker or the packages | **Not carried**, unless the owner says otherwise |
-| `best_*` and `bayes_*` tables | `db_functions.R` still maps `best_*` tables to their id columns, `plot_functions.R` uses `best_glance_all`, and migration 002 creates `bayes_pareto_k` | Retired as decided; the code references must be removed or shown dead before the tables are dropped |
-| `antigen_feature_settings_static_backup` (identity) | A backup table; no code reference | Not carried; owner to confirm |
-| The other schemas: `madi_lumi_reader_outliers` (3), `madi_vendor_export` (3) | Other applications' tables | Out of scope for this schema |
+| `xmap_dilution_parameters_id_seq` (unowned) | `clone_study_components.R` and `delete_study_components.R` list the table as **optional** and skip it when it is absent; `test-legacy-optional-tables.R` covers both cases | **Retired**. Nothing in the app breaks on a database without it |
+| `xmap_standard_fits` | `count_n_std_curve_plates()` in `plate_ops.R` reads it, and **no function calls it** | **Retired**; the dead function is removed first |
+| `madi_lumi_users.projects_project_id_seq` (last value 121) | The app adds projects | **Carried** (decision 46) |
+| `madi_lumi_users.users_user_id_seq` | No reference in the app; `10_ispi_core.sql` has no such table | **Retired** |
+| `xmap_arm_reference`, `xmap_profile`, `xmap_sample_timing`, `xmap_standard_fit_tab`, `xmap_standard_preds`, `xmap_standard_stor`, `xmap_subjects` | No reference found | **Retired** |
+| `best_*`, `bayes_*`, `freq_*` | Decision 46; `db_functions.R` and `plot_functions.R` still name some `best_*` tables | **Retired**; the code references are removed or shown dead before any drop (decision 48) |
+| `antigen_feature_settings_static_backup` | A backup table with no reference | **Retired** |
+| `madi_lumi_reader_outliers` (3), `madi_vendor_export` (3) | Other applications | **Outside this schema** |
+
+The retired sequences' tables stay in existing databases until the owner drops them with a reviewed `psql` script; the generator never drops.
 
 #### 6. The history: 001 to 017, which of them change data, and the data scripts
 
@@ -1484,14 +1490,11 @@ Work items and how each is verified, in the order of section 10.
 | Link rot in the reference list | Section 9.6 |
 | Quarto and its use in CI are untested here | The one-chapter prototype is the first build step |
 
-**Open questions.** Decisions 14 to 38 and 40 to 46 and G are in the table at the top. These are open:
+**Open questions.** Decisions 14 to 38, 40 to 49 and G are in the table at the top. One item is open:
 
 | # | Question | Status |
 |---|---|---|
-| 39 | The wording of the AI use statement | **The owner will write it**, before v0.2.0 |
-| 47 | Decision 45 makes curveRcore the home of the **whole project schema**. Should the core part of the snapshot be a **separate file** (`calib_schema.sql` and `core_schema.sql`, loaded in that order, each with its own checksum and version) or **one file**? | **Proposed: two files, one release, one version line.** The calib part keeps its contract and its R object; the core part has none until a package needs one. Two files keep a core-only change reviewable and let `i-spi-deployment` document two steps |
-| 48 | Which core objects other than sequences are retired with the `bayes_*`, `freq_*` and `best_*` tables, and does the app still depend on any of them (`db_functions.R` maps the `best_*` tables, `plot_functions.R` uses `best_glance_all`)? | **Proposed:** list the dependent views and functions from the catalogue, remove the dead code references first, and carry nothing that only a retired table needs |
-| 49 | Which other sequences to carry or retire (section 5, "Sequences still to evaluate"): `xmap_dilution_parameters`, `xmap_standard_fits`, `users_user_id_seq`, seven unreferenced `xmap_*` sequences, the backup table | **Proposed** as listed there; the owner decides each |
+| 39 | The wording of the AI use statement and `AI_USE.md` | **The owner will write it later**, before v0.2.0 |
 
 ## 13. What was verified, and what could not be
 
