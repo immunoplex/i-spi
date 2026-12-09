@@ -65,7 +65,8 @@ other data. curveRcore owns the schema, the migrations, the contract and the sna
 | 47 | The files of the snapshot | **Two files, one release, one version line, one checksum manifest**: `calib_schema.sql` and `core_schema.sql`, loaded in that order. **Both are required and both are maintained, checked and drift-tested the same way**; the names only record where each part came from, not a difference in importance | Sections 4 and 5; `i-spi-deployment` documents two `psql` steps |
 | 48 | Objects that go with the retired tables | List the **dependent views and functions from the catalogue**, remove the dead code references first (for example the `best_*` map in `db_functions.R`), and **carry nothing that only a retired table needs** | Build checklist (section 11) |
 | 49 | The remaining sequences | **Rule: retire every sequence attached to a table that is not a place where the current app needs to store data or to refer to it.** Applied (section 5): `xmap_dilution_parameters` (only cloned and deleted, as an optional table), `xmap_standard_fits` (its one reader has no caller), `users_user_id_seq` (no use in the app), the seven unreferenced `xmap_*` sequences, `antigen_feature_settings_static_backup` are **retired**. The sequences of other applications' schemas (`madi_lumi_reader_outliers`, `madi_vendor_export`) are **outside this schema** | Section 5 |
-| 51 | Live-only objects found by the first comparison (section 5a) | **To be confirmed, leaning retire from the snapshot:** `xmap_study_config` (section 5b) and `xmap_dilution_analysis` (section 5c): no current code path writes or reads either, apart from the study clone and delete code, and both hold data that must not be lost (a dump kept outside git before any drop). **Retired:** `antigen_feature_settings` and its static backup, `sample_unmasked`, `madi_lumi_users.users`, and the 20 unreferenced objects (`tmp_*`, `dev_curves`, `db_*`, `mbaa_samples`, `curve_lookup_canon`, the other `*_unmasked` views and the unreferenced `xmap_*` tables). **Judged by code that runs and by dependents in the catalogue, not by names or usage counts alone** | Sections 5a to 5c; a later clean-up removes the dead worker functions, the app constant and stale comments |
+| 50 | The snapshot's rule for `curve_lookup_real_project_chk` | **The system default for a new database: `project_id > 0`** (as in `15_fresh_install.sql`). Production's `project_id >= 16` is an **allowed difference**, listed in the generator's configuration and named in the script header; it is never silently ignored | Section 5a; the generator (section 4) |
+| 51 | Live-only objects found by the first comparison (section 5a) | **Retired (all):** `xmap_study_config` (section 5b) and `xmap_dilution_analysis` (section 5c), `antigen_feature_settings` and its static backup, `sample_unmasked`, `madi_lumi_users.users`, and the 20 unreferenced objects (`tmp_*`, `dev_curves`, `db_*`, `mbaa_samples`, `curve_lookup_canon`, the other `*_unmasked` views and the unreferenced `xmap_*` tables). **Retired means not carried in the snapshot; nothing is dropped.** The two tables with data stay in existing databases, and a **dump of each, kept outside git, is taken before any drop**; whether the 251 differing `xmap_study_config` values are copied into the cascade is a separate decision. Judged by code that runs and by dependents in the catalogue, not by names or usage counts alone | Sections 5a to 5c; a later clean-up removes the dead worker functions, the app constant and stale comments |
 | G | The guide and the website | The guide lives in `curveRpatterns`; the package's GitHub Pages site is its home, with a table of contents and a reference section of live links, cited and listed both ways | A separate workstream (section 9) |
 
 Questions 10, 12 and 13 of the first list were checks, not decisions; they are in the test plan
@@ -658,8 +659,8 @@ The retired sequences' tables stay in existing databases until the owner drops t
 **Consequences for the design** (proposed unless marked):
 
 1. **The generator builds its scratch database on the target's own server** (the earlier "needs the right to create a database" item becomes a requirement), so both sides are deparsed by the same version, and it fixes `search_path` before comparing. A CI run on PostgreSQL 16 is a test of the generator, not of a live database.
-2. **Snapshot catch-up comes first in 0.15.0**: the live-only objects in use above, the missing constraint, indexes and the column width are brought into the snapshot (each checked against the migration that created it); the live-only objects in use are `xmap_dilution_analysis` and `xmap_study_config` (decision 51), because otherwise the first generated script would try to add them to a database that has them.
-3. **An allowed-difference list** for the known case (`curve_lookup_real_project_chk`), shown in the script header and never silently ignored. Question 50.
+2. **Snapshot catch-up comes first in 0.15.0**: the live-only objects in use above, the missing constraint, indexes and the column width are brought into the snapshot (each checked against the migration that created it); the live-only tables with data are retired and not carried (decision 51), because otherwise the first generated script would try to add them to a database that has them.
+3. **An allowed-difference list** for the known case (`curve_lookup_real_project_chk`), shown in the script header and never silently ignored (decision 50).
 4. The earlier hypothesis that missing last values mean "never used" is **weakened**: for objects the role cannot select the value is hidden. Decision 49 stands because it rests on code references, not on the values.
 
 #### 5b. `xmap_study_config`: who uses it and whether the cascade holds its values (Shown, read-only; aggregates only)
@@ -1542,12 +1543,11 @@ Work items and how each is verified, in the order of section 10.
 | Link rot in the reference list | Section 9.6 |
 | Quarto and its use in CI are untested here | The one-chapter prototype is the first build step |
 
-**Open questions.** Decisions 14 to 38, 40 to 49, 51 and G are in the table at the top. These are open:
+**Open questions.** Decisions 14 to 38, 40 to 51 and G are in the table at the top. One item is open:
 
 | # | Question | Status |
 |---|---|---|
 | 39 | The wording of the AI use statement and `AI_USE.md` | **The owner will write it later**, before v0.2.0 |
-| 50 | What the snapshot says for `curve_lookup_real_project_chk` (`project_id >= 16` in production, `> 0` for a new database) | **Proposed:** the snapshot carries `> 0`, production is an allowed difference listed in the generator's configuration, and the script header names it |
 
 ## 13. What was verified, and what could not be
 
