@@ -67,6 +67,7 @@ other data. curveRcore owns the schema, the migrations, the contract and the sna
 | 49 | The remaining sequences | **Rule: retire every sequence attached to a table that is not a place where the current app needs to store data or to refer to it.** Applied (section 5): `xmap_dilution_parameters` (only cloned and deleted, as an optional table), `xmap_standard_fits` (its one reader has no caller), `users_user_id_seq` (no use in the app), the seven unreferenced `xmap_*` sequences, `antigen_feature_settings_static_backup` are **retired**. The sequences of other applications' schemas (`madi_lumi_reader_outliers`, `madi_vendor_export`) are **outside this schema** | Section 5 |
 | 50 | The snapshot's rule for `curve_lookup_real_project_chk` | **The system default for a new database: `project_id > 0`** (as in `15_fresh_install.sql`). Production's `project_id >= 16` is an **allowed difference**, listed in the generator's configuration and named in the script header; it is never silently ignored | Section 5a; the generator (section 4) |
 | 51 | Live-only objects found by the first comparison (section 5a) | **Retired (all):** `xmap_study_config` (section 5b) and `xmap_dilution_analysis` (section 5c), `antigen_feature_settings` and its static backup, `sample_unmasked`, `madi_lumi_users.users`, and the 20 unreferenced objects (`tmp_*`, `dev_curves`, `db_*`, `mbaa_samples`, `curve_lookup_canon`, the other `*_unmasked` views and the unreferenced `xmap_*` tables). **Retired means not carried in the snapshot; nothing is dropped.** The two tables with data stay in existing databases, and a **dump of each, kept outside git, is taken before any drop**; whether the 251 differing `xmap_study_config` values are copied into the cascade is a separate decision. Judged by code that runs and by dependents in the catalogue, not by names or usage counts alone | Sections 5a to 5c; a later clean-up removes the dead worker functions, the app constant and stale comments |
+| 52 | The `ispi_export` schema | **Stays outside the generator, the snapshot and the drift test**: an add-on for applications combined with the data-portal, defined by `i-spi-deployment/db/40_ispi_export.sql` | The generator's scope stays `madi_results`, `madi_lumi_users` and the one `public` function (decision 45); section 14, update |
 | G | The guide and the website | The guide lives in `curveRpatterns`; the package's GitHub Pages site is its home, with a table of contents and a reference section of live links, cited and listed both ways | A separate workstream (section 9) |
 
 Questions 10, 12 and 13 of the first list were checks, not decisions; they are in the test plan
@@ -1642,8 +1643,34 @@ Everything here is **Shown** (run on a local PostgreSQL 16 server) unless marked
 
 ### Still to do
 
-1. **Test 5:** the same round trip on a schema-only copy of the real database, read by the owner before it is applied.
-2. **The first CI run** of `test.yaml` and the pkgdown check, then the pull request is merged.
-3. **The tag script** and the release (`calib_schema.sql`, `core_schema.sql`, `history.tar.gz`, `SHA256SUMS` attached).
+1. **Test 5:** done on the production structure (update below); the script for the real database is generated and kept outside git, and **not applied**: the owner reads it first and applies it with `psql` once 0.15.1 is released.
+2. **The first CI run** passed (package check, tests against a PostgreSQL 16 container, release assets, pkgdown).
+3. **The release:** v0.15.0 is tagged and published with its four assets; v0.15.1 follows.
 4. **The next steps of section 10:** `curveRpatterns` v0.1.0, then i-spi-compute, `i-spi-deployment` (the `psql` how-to and the retirement of its `10_` and `20_` files), k8s-madi, the backfill and the app.
 5. **Question 39,** the AI use statement, still the owner's to write.
+
+### Update: test 5 on the production structure, and curveRcore 0.15.1
+
+Test 5 was run (Shown). The owner made a schema-only copy of the database behind the apps with
+pgAdmin's Backup (plain format, schema only, no owners or privileges; kept outside git; it holds
+no table data) and it was loaded into a scratch database on a local PostgreSQL 16 server with no
+error. The released generator (0.15.0) was run on it, then the corrected one (0.15.1).
+
+| What was found | What was done |
+|---|---|
+| Four check constraints in production have the right definition under another name (`calib_draws_param_scope_chk`, `calib_draws_sample_kind_chk`, `calib_samples_censor_class_chk`, `calib_samples_censor_type_chk`); the 0.15.0 snapshot left them unnamed, so new databases got `..._check`, and the generator would have **added a second copy of each** and listed the production one as extra | The snapshot names them as production does (schema 0.9.1) |
+| A missing and an extra object with the same definition could not be told from a new and a stray object | The generator and the drift test **pair them as a probable rename** (`status = "renamed"`); the script gets a REVIEW block with the commented `RENAME`, and nothing is added or renamed |
+| The production structure against the corrected snapshot | **37 executable statements**: the ten new tables, their 21 constraints and 6 indexes; **0 REVIEW blocks**; the one listed difference named in the header; **94 objects not in the snapshot reported, none dropped** (42 tables, 31 sequences, 14 functions, 7 views: the retired objects of decisions 46, 49 and 51; none of the 14 functions has a caller in the app, the worker or the packages) |
+| The script applied to a copy of the copy | The drift test then shows only the 94 extras; a second generation is empty; one `generated` ledger row (schema 0.9.1, curveRcore 0.15.1) |
+| `check_schema()` on the copy | Before: exactly the ten new tables missing, and the five existing contract tables match production column by column; after: 0 problems |
+
+The hypothesis of section 13 that the generator could create its scratch database on the server
+that holds the database is **still not shown for the real server**: the scratch database was on
+the workstation server, with the copy loaded there, so both sides were read by the same version
+(PostgreSQL 16). The production server runs PostgreSQL 14.12.
+
+| # | Decision (added) | Choice |
+|---|---|---|
+| 52 | The `ispi_export` schema | **Stays outside the generator, the snapshot and the drift test.** It is an add-on, defined by `i-spi-deployment/db/40_ispi_export.sql`, for applications that are combined with the data-portal; the generator's scope is `madi_results`, `madi_lumi_users` and the one `public` function a project trigger calls (decision 45), so nothing in `ispi_export` is ever reported as extra or changed |
+
+The corrected build is in curveRcore 0.15.1.
