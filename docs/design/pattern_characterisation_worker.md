@@ -65,6 +65,8 @@ other data. curveRcore owns the schema, the migrations, the contract and the sna
 | 47 | The files of the snapshot | **Two files, one release, one version line, one checksum manifest**: `calib_schema.sql` and `core_schema.sql`, loaded in that order. **Both are required and both are maintained, checked and drift-tested the same way**; the names only record where each part came from, not a difference in importance | Sections 4 and 5; `i-spi-deployment` documents two `psql` steps |
 | 48 | Objects that go with the retired tables | List the **dependent views and functions from the catalogue**, remove the dead code references first (for example the `best_*` map in `db_functions.R`), and **carry nothing that only a retired table needs** | Build checklist (section 11) |
 | 49 | The remaining sequences | **Rule: retire every sequence attached to a table that is not a place where the current app needs to store data or to refer to it.** Applied (section 5): `xmap_dilution_parameters` (only cloned and deleted, as an optional table), `xmap_standard_fits` (its one reader has no caller), `users_user_id_seq` (no use in the app), the seven unreferenced `xmap_*` sequences, `antigen_feature_settings_static_backup` are **retired**. The sequences of other applications' schemas (`madi_lumi_reader_outliers`, `madi_vendor_export`) are **outside this schema** | Section 5 |
+| 50 | The snapshot's rule for `curve_lookup_real_project_chk` | **The system default for a new database: `project_id > 0`** (as in `15_fresh_install.sql`). Production's `project_id >= 16` is an **allowed difference**, listed in the generator's configuration and named in the script header; it is never silently ignored | Section 5a; the generator (section 4) |
+| 51 | Live-only objects found by the first comparison (section 5a) | **Retired (all):** `xmap_study_config` (section 5b) and `xmap_dilution_analysis` (section 5c), `antigen_feature_settings` and its static backup, `sample_unmasked`, `madi_lumi_users.users`, and the 20 unreferenced objects (`tmp_*`, `dev_curves`, `db_*`, `mbaa_samples`, `curve_lookup_canon`, the other `*_unmasked` views and the unreferenced `xmap_*` tables). **Retired means not carried in the snapshot; nothing is dropped.** The two tables with data stay in existing databases, and a **dump of each, kept outside git, is taken before any drop**; whether the 251 differing `xmap_study_config` values are copied into the cascade is a separate decision. Judged by code that runs and by dependents in the catalogue, not by names or usage counts alone | Sections 5a to 5c; a later clean-up removes the dead worker functions, the app constant and stale comments |
 | G | The guide and the website | The guide lives in `curveRpatterns`; the package's GitHub Pages site is its home, with a table of contents and a reference section of live links, cited and listed both ways | A separate workstream (section 9) |
 
 Questions 10, 12 and 13 of the first list were checks, not decisions; they are in the test plan
@@ -637,6 +639,57 @@ Decided for the first version (decision 42): **everything that makes a database 
 | `madi_lumi_reader_outliers` (3), `madi_vendor_export` (3) | Other applications | **Outside this schema** |
 
 The retired sequences' tables stay in existing databases until the owner drops them with a reviewed `psql` script; the generator never drops.
+
+#### 5a. First scratch build and comparison with the live database (Shown)
+
+**Method.** A scratch PostgreSQL 16 database was loaded with `00_schemas.sql`, `10_ispi_core.sql`, `15_fresh_install.sql` and the current curveRcore `R/calib_schema.sql` (v0.14.2), stopping at the first error. Its catalogue (tables, views, columns, constraints, indexes) was then compared with the live preprod database, read-only, through `pg_catalog` (not `information_schema`, which hides objects the role cannot select: **47 of the 94 objects are not selectable by the worker's role**).
+
+| Result | Finding |
+|---|---|
+| Load | **All four files load without error**: 39 tables, 6 views, 13 sequences, 6 functions, 2 triggers. The two-file layout, core first, works (decisions 40 and 47) |
+| Size | Live: 94 objects (81 tables, 13 views). Scratch: 45 (39 tables, 6 views). **All 45 scratch objects exist live with identical columns** (no column on either side only) |
+| Live only: legacy | 21 tables of `bayes_*` (7), `freq_*` (8) and `best_*` (6): retired (decision 46) |
+| Live only: not legacy-prefixed (28) | Tables and views with **no reference** in the app, worker or packages: `db_control_results`, `db_control_samples`, `db_standard_curves`, `dev_curves`, `mbaa_samples`, `tmp_glance`, `tmp_pred`, `tmp_samp`, `curve_lookup_canon`, `blank_unmasked`, `control_unmasked`, `header_unmasked`, `standard_unmasked`, `antigen_feature_settings_static_backup`, and the unreferenced `xmap_*` tables (decision 49); **retired by the rule of decision 49** |
+| Live only: **in use, missing from the files** | **`xmap_dilution_analysis`** (about 1.0 million rows, 126,589 inserts since the statistics were last reset, 1,268 index scans) and **`xmap_study_config`** (9,407 rows, 340 updates, about 2.3 million index scans) show **heavy use in the database's own counts**, and a new database built from the current files **lacks** them. Both are on the app's legacy-optional list, which only means the clone and delete code skips them when absent. **The counts do not say who reads them**; for `xmap_study_config` see section 5b (to be confirmed) |
+| Live only: looked in use, **is not** | **`antigen_feature_settings`**: a view over `xmap_antigen_family` that nothing reads (the worker's three readers have no caller; the concentration comes from the settings cascade; the app's one use is a commented block, and the function with the old name reads the cascade). **`sample_unmasked`**: no view depends on it, `sample_for_fit` does not mention it, the worker comment naming it is stale, and the manifest calls it unused. **`madi_lumi_users.users`**: 0 rows, never inserted, no foreign key, no dependent, no code uses its `auth0_id` or `email` columns. All three are **retired** |
+| Drift in a shared table | `calib_samples.agroup` is `varchar(128)` live and `varchar(40)` in the snapshot; the constraint **`calib_samples_pcov_gate_class_chk` exists live and not in the snapshot**; **11 indexes exist live and not in the snapshot or the core file** (`idx_calib_samples_patient`, `idx_calib_samples_agroup`, `idx_calib_fit_best`, `idx_calib_settings_scope`, `ix_calib_standards_cm`, three on `curve_lookup`, `annotation_level_one_referent`, and one each on `xmap_header` and `xmap_sample`). **The hand-kept snapshot has fallen behind production**, which is the case the drift test exists for |
+| One known difference | `curve_lookup_real_project_chk` is `project_id >= 16` live and `project_id > 0` in a new database (`15_fresh_install.sql`) |
+| **Text is not comparable across server versions** | The live server is **PostgreSQL 14.12**, the scratch 16. The same constraint is deparsed differently (`ARRAY['integer'::character varying, ...]` against `ARRAY[('integer'::character varying)::text, ...]`), and every foreign key differs by schema qualification and `search_path`. A comparison of `pg_get_constraintdef` text between two servers **gives false differences** |
+
+**Consequences for the design** (proposed unless marked):
+
+1. **The generator builds its scratch database on the target's own server** (the earlier "needs the right to create a database" item becomes a requirement), so both sides are deparsed by the same version, and it fixes `search_path` before comparing. A CI run on PostgreSQL 16 is a test of the generator, not of a live database.
+2. **Snapshot catch-up comes first in 0.15.0**: the live-only objects in use above, the missing constraint, indexes and the column width are brought into the snapshot (each checked against the migration that created it); the live-only tables with data are retired and not carried (decision 51), because otherwise the first generated script would try to add them to a database that has them.
+3. **An allowed-difference list** for the known case (`curve_lookup_real_project_chk`), shown in the script header and never silently ignored (decision 50).
+4. The earlier hypothesis that missing last values mean "never used" is **weakened**: for objects the role cannot select the value is hidden. Decision 49 stands because it rests on code references, not on the values.
+
+#### 5b. `xmap_study_config`: who uses it and whether the cascade holds its values (Shown, read-only; aggregates only)
+
+| Question | Finding |
+|---|---|
+| What it holds | 14 columns of per-user study settings in five groups (21 parameter names), **9,407 rows, 298 studies, 38 projects** (including 44 rows of the system placeholder project) |
+| Current readers in the I-SPI source | Two functions (`fetch_study_parameters`, `fetch_current_sc_options_wide`) with **no caller**; the comments of `settings_cascade_access.R` and `study_overview_xmap_access.R` call the table **stale**. The only live uses are the study clone and delete code (which explain 3,360 inserts and 3,446 deletes) |
+| Readers in the worker, curveRcore, functions, views and triggers | **None** |
+| Who produces the 2.3 million index scans | **Not identified.** The covering index `(param_user, param_name, study_accession)` fits the old bead-count join; candidates are older application versions or the other programs in the namespace (`madi-api`, `madi-worker`, `data-portal`, `i-spi-test`), none of which could be read. Statement logging would show it |
+| Parameter names the cascade defines | 16 of the 21 (after the renames `is_log_mfi_axis` to `is_log_response` and `applyProzone` to `apply_prozone`). **Five are not in the cascade**: `antigen_order`, `antigen_family_order`, `timeperiod_order`, `reference_arm`, `primary_timeperiod_comparison` (427 rows each; the app's comments say `timeperiod_order` and `reference_arm` were replaced by other sources, and no current reader was found for the other three). `mean_mfi` and `default_source` are refused by the cascade |
+| Were the values copied into the cascade | **No, not per study.** Of 4,458 (project, study, parameter) combinations whose parameter the cascade defines, **4,457 resolve from the system defaults** and one from a study row (experiment, feature and antigen rows were not examined) |
+| Do the stored values equal what the cascade now gives | Of 6,374 per-user rows: **6,123 equal (96%) and 251 differ, in 151 of the 298 studies**: `node_order` 206, `blank_option` 14, `lower_bc_threshold` 12, `apply_prozone` 7 (a retired parameter), and 12 others. In 55 of 5,943 combinations the users of one study disagree with each other |
+
+**Reading.** The table is a record of per-user choices made before the cascade; the cascade holds the defaults, and the 251 differing rows are **choices the cascade does not carry**. Whether that matters depends on whether anything still reads them, which is not known. **Proposed (to be confirmed by the owner):** do not carry the table in `core_schema.sql`; keep it in existing databases; take a dump of the table kept outside git before any drop; decide separately whether the 251 differing values are copied into the cascade. `xmap_dilution_analysis` needs the same check, because its writes are also unexplained by current code.
+
+#### 5c. `xmap_dilution_analysis`: who uses it (Shown, read-only; aggregates only)
+
+| Question | Finding |
+|---|---|
+| What it holds | Results of the dilution analysis per sample (16 columns: study, experiment, plate, time period, patient, dilution, antigen, number of passing dilutions, concentration status, treatment of the readout, decision node, background method, processed readout, project). **1,012,367 rows**, a primary key and no other index or constraint |
+| Whose rows | Project 17: 711,661 (2 studies, 6 experiments); **no project: 179,747 (9 studies, 11 experiments)**; project 90: 99,594; project 37: 11,721; project 63: 6,490; project 39: 3,154 |
+| Current readers and writers in the I-SPI source | **Only the study clone and delete code.** The dilution analysis screens were moved out of `app.R` (the comments say "moved to dev/"); the older checkouts of the app still contain `dilution_linearity_functions.R` |
+| Worker, curveRcore, the data portal repository, functions, views, triggers | **None** |
+| The database's own counts | 126,589 inserts and 1,955 deletes since the statistics were last reset; **no updates**; 1,268 index scans (the primary key) and 644 sequential scans, which fits clone and delete by study. The identity counter is at 1,229,538, so about 217,000 rows have been deleted over time |
+| Who wrote the 126,589 inserts | **Not identified.** Current code does not write the table; the most likely writer is an older application version before the screens were moved (Hypothesis) |
+| Is there a replacement in the current stack | **None found.** Nothing in the worker or the calib tables stores these results; the eight `dilution_analysis` settings in the cascade are settings, not results |
+
+**Reading.** It is a result store with no current reader or writer and no replacement, so the question is not whether the data is duplicated (it is not) but whether anyone still needs it. **Proposed (to be confirmed by the owner):** do not carry the table in `core_schema.sql`; keep it in existing databases; take a dump kept outside git before any drop; ask the analysts of projects 17, 90, 37, 63 and 39 whether the results are used.
 
 #### 6. The history: 001 to 017, which of them change data, and the data scripts
 
@@ -1490,7 +1543,7 @@ Work items and how each is verified, in the order of section 10.
 | Link rot in the reference list | Section 9.6 |
 | Quarto and its use in CI are untested here | The one-chapter prototype is the first build step |
 
-**Open questions.** Decisions 14 to 38, 40 to 49 and G are in the table at the top. One item is open:
+**Open questions.** Decisions 14 to 38, 40 to 51 and G are in the table at the top. One item is open:
 
 | # | Question | Status |
 |---|---|---|
