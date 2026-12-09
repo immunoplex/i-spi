@@ -380,7 +380,7 @@ version is published:
 | Table | Grain | Columns |
 |---|---|---|
 | `calib_diag_rules` | one per published rule version | `rule_version`, `report_version`, `engine_version`, `published_at`, `thresholds_json` (every threshold with its value, source, label and status), `finding_map_json` (finding id, card ids, short message), `pattern_keys_json` (the key evidence name per pattern) |
-| `calib_diag_card` | one per rule version and card | `rule_version`, `card_id`, `end` (upper or lower), `title`, `in_brief`, `summary`, `first_check`, `evidence_labels`, `assess`, `card_json` (the whole card: mechanisms with their labels, signature, rows, detector thresholds, references) |
+| `calib_diag_card` | one per rule version and card | `rule_version`, `card_id`, `card_end` (upper or lower; built as `card_end` because `end` is a reserved word, section 14), `title`, `in_brief`, `summary`, `first_check`, `evidence_labels`, `assess`, `card_json` (the whole card: mechanisms with their labels, signature, rows, detector thresholds, references) |
 | `calib_diag_topic` | one per rule version and help topic | `rule_version`, `topic_id` (`patterns.<id>`, `patterns.index`, and the literature notes the cards cite, decision 18), `title`, `category`, `body_md` |
 
 Notes:
@@ -692,6 +692,8 @@ The retired sequences' tables stay in existing databases until the owner drops t
 **Reading.** It is a result store with no current reader or writer and no replacement, so the question is not whether the data is duplicated (it is not) but whether anyone still needs it. **Proposed (to be confirmed by the owner):** do not carry the table in `core_schema.sql`; keep it in existing databases; take a dump kept outside git before any drop; ask the analysts of projects 17, 90, 37, 63 and 39 whether the results are used.
 
 #### 6. The history: 001 to 017, which of them change data, and the data scripts
+
+*As built (section 14): the folder holds 16 numbered files, 002 to 017; there is no file 001.*
 
 **Moved by an ordinary commit (decision 35).** The files are copied into `inst/sql/history/`
 and committed, so the move is tracked in GitHub. There is **no `git filter-repo`**. The
@@ -1596,3 +1598,52 @@ Work items and how each is verified, in the order of section 10.
 | Licences of the dependencies (`yaml`, `jsonlite`, `DBI`) and of `curveRweights`, `curveRmetrics`, `curveR` on GitHub | From general knowledge and the local files; not checked at build |
 | That Pages can be enabled for the new public repository | Shown for a public sibling repository only |
 | Row counts and storage size of a run; behaviour on ELISA and other platforms | Not counted; not run |
+
+## 14. As built: curveRcore 0.15.0 (branch `schema-0150`)
+
+The first release of the build order is written, tested and pushed; it is not yet tagged. This
+section records what was built, where it differs from the proposals above, and what is left.
+Everything here is **Shown** (run on a local PostgreSQL 16 server) unless marked.
+
+### What was built
+
+| Item (section 11, step 1) | Built | Verification |
+|---|---|---|
+| Migrations moved as an ordinary commit | `inst/sql/history/`: **16 numbered files, 002 to 017** (there is no file 001), the legacy keying script in `history/legacy/`, the old README, and `MANIFEST.csv` with SHA-256, size and source commit per file | A test keeps every copy byte-identical to its recorded hash (59 checks); it fails when a file is altered |
+| Snapshot moved to `inst/sql/calib_schema.sql` and caught up with the live database | `calib_samples.agroup` is `varchar(128)`; the check `calib_samples_pcov_gate_class_chk` and five indexes were added | The four contract and manifest tests pass on the moved file |
+| `inst/sql/core_schema.sql` (decisions 45 and 47) | Made from the production-derived core dump: `CREATE ... IF NOT EXISTS`, `CREATE OR REPLACE` for functions and views, 21 catalogue-guarded blocks for constraints and the identity column, triggers dropped and recreated; `project_id > 0` (decision 50); six indexes added; both `curve_lookup` group indexes kept (owner decision) | Loaded with the calib file twice into an empty database: no error, identical dump; columns and indexes identical to the live database, constraints equal apart from text differences between server versions |
+| The ten new tables | Eight diagnostics tables, `schema_migrations`, `calib_schema_help`; schema version 0.9.0; the load writes its own ledger row once | 24 checks of keys, checks, cascades and the ledger row |
+| The generator and the drift test | `schema_introspect()`, `schema_fingerprint()`, `schema_allowed_differences()`, `schema_drift()`, `schema_migration_sql()`, `schema_scope()`; `build_scratch_schema.sh` and `generate_migration.sh` | 12 test groups: each object kind reported when removed, a generated script applied and a second generation empty, a sequence value never lowered, a restored trigger fires, a restored constraint rejects, violating rows stop the whole script, REVIEW blocks stay commented, a script refuses to run on another database, and a database built from the previous release reaches the snapshot |
+| The contract registry | `calib_contract()`, `calib_contract_tables()`, `calib_schema_sql()`, `check_schema()`, `schema_status()`, `validate_diag_table()`; 15 tables | Every column, type and nullability of the 15 tables agrees with a database built from the snapshot, and no column of those tables is undescribed |
+| Release assets and CI | `make_release_assets.sh` (two snapshot files, `history.tar.gz`, `SHA256SUMS`; two builds gave the same checksums); `test.yaml` with a PostgreSQL service container; a pkgdown index check | The assets verify with `sha256sum -c`; **the workflows have not run on GitHub yet** (Hypothesis that they pass) |
+| Documentation and version | `calib_diag_SPEC.md`, the older SPEC files point to the snapshot, `NEWS.md`, version 0.15.0; two existing documentation warnings fixed; the settings seed script moved to `inst/sql/data/` | `R CMD check`: 0 errors, 0 warnings, 2 notes (a worktree artefact and an existing code note); whole suite 1,227 expectations passed, none failed; without PostgreSQL the 17 database tests skip |
+
+### Where the build differs from the proposals
+
+| Proposal | As built | Why |
+|---|---|---|
+| Card column `end` | `card_end` | `end` is a reserved word in SQL |
+| Pattern key (`run_id`, `unit`, `curve_id`, `pattern`) | `pattern_row_id` is the key; the grain is a unique index with an empty `curve_id` counted as one value | A key cannot hold an empty value |
+| Ledger: id, kind, versions, hash, fingerprint, time, user | Also `review_pending` (REVIEW blocks left unapplied) and `note`; the snapshot's own ledger row has no hash, since a file cannot contain its own hash | The release carries `SHA256SUMS` for the files |
+| Generator compares the catalogue text | **Views are compared on a canonical text**: each definition is read back through a temporary view in the scratch session until it stops changing | PostgreSQL does not write a view's text back the same way after recreating it, and versions differ (this was found when a recreated view looked different from its original) |
+| The 14.12 against 16 text difference as a risk | Confirmed for constraint text; the generator requires the scratch database on the target's own server (`generate_migration.sh` builds and removes it there) | The hypothesis of section 13, "the catalogue can be compared stably across Postgres versions", is **Shown false for constraint text**; the scratch on the same server removes it |
+| The allowed difference as configuration | `schema_allowed_differences()`, a function returning a table; it is named in the script header and in the drift report | Easy to test and to extend |
+| A single `schema_migrations` insert | A generated script that changes something also writes the schema version in force and one ledger row; a clean database gets no script and no row | One row per applied change |
+| Contract check by reading the SQL file | `check_schema()` reads the database; the older text-reading tests stay as an additional check | The database is the thing that must agree |
+
+### What the build answered from the list of unverified items
+
+| Item | Answer |
+|---|---|
+| That the migrations moved without change | Shown by the hash manifest and its test |
+| That the generator can create and drop a scratch database | Shown on a workstation server; **not yet on the server that holds the real database** (test 5) |
+| That a database from the previous release reaches the snapshot | Shown from the released calib file plus the current core file; the only change left is the `agroup` width, a REVIEW block |
+| The effort of the generator | It was the largest item, as estimated; the object kinds beyond the first estimate (sequences, triggers, functions, identity columns, row pre-checks) were all built and tested |
+
+### Still to do
+
+1. **Test 5:** the same round trip on a schema-only copy of the real database, read by the owner before it is applied.
+2. **The first CI run** of `test.yaml` and the pkgdown check, then the pull request is merged.
+3. **The tag script** and the release (`calib_schema.sql`, `core_schema.sql`, `history.tar.gz`, `SHA256SUMS` attached).
+4. **The next steps of section 10:** `curveRpatterns` v0.1.0, then i-spi-compute, `i-spi-deployment` (the `psql` how-to and the retirement of its `10_` and `20_` files), k8s-madi, the backfill and the app.
+5. **Question 39,** the AI use statement, still the owner's to write.
