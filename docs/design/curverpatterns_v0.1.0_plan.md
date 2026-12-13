@@ -97,8 +97,8 @@ tests and the tool, for the owner's rules:
 
 | Finding | Where | Needed before it is public |
 |---|---|---|
-| **"project 118"** (a project number the rules do not allow) | comments in `fit_diagnostics_report.R` (line 673) and `test-fit-diagnostics.R` (line 306); `test-noise-model.R` (not moving) | reword to "an ELISA project" or drop |
-| **A codename and a date of analysis** ("GAPS IgG3 study 2026-11-30") | a comment in `test-fit-diagnostics.R` (line 494) | drop |
+| **A project number** other than 17 and 50 (the rules do not allow others) | comments in `fit_diagnostics_report.R` (line 673) and `test-fit-diagnostics.R` (line 306); `test-noise-model.R` (not moving) | reword to "an ELISA project" or drop |
+| **A study codename and a date of analysis** (a study name followed by a date in a test comment) | a comment in `test-fit-diagnostics.R` (line 494) | drop |
 | **Pathogen and antigen names** ("the pertussis reference serum", "diphtheria, polio and the pentamer") | `L10` and `P4` (card and note) | replace by "the reference serum" and "other antigens" (decision 30 and question 37) |
 | **Antibody subclass names**: `IgG1` to `IgG4` 45 times in the cards and 39 in the notes (and `IgA`, `IgM`: 3 each) | the mechanisms' evidence sentences ("shown for IgG1, hypothesis for IgG3") | case by case: a subclass named as a **general term** stays; one that **identifies one analyte** in a count or an example is replaced by "feature A" (question 37's rule). This is the largest editing job and the one that changes card wording |
 | **Functional-readout names** | 3 mentions in `L4` | replace by "a functional readout" |
