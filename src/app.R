@@ -1217,6 +1217,7 @@ server <- function(input, output, session) {
       source("study_overview_calib_access.R", local = TRUE)
       source("study_overview_xmap_access.R", local = TRUE)
       source("compute_api_client.R", local = TRUE)
+      source("compute_queue_view.R", local = TRUE)     # two-queue order, positions, labels (pure helpers)
       source("compute_cluster_registry.R", local = TRUE)
       # source("std_curve_module.R",   local = TRUE)
       source("posterior_display.R", local = TRUE)      # Explore fits: prior-based (posterior) layers + rail (pure functions)

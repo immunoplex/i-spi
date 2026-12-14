@@ -144,10 +144,12 @@ compute_api_client <- function(
     #' current_experiment, error, output_path.
     get_job = function(job_id) .json(.req("jobs", job_id)),
 
-    #' List jobs, optionally filtered by study and/or status.
-    list_jobs = function(study = NULL, status = NULL) {
+    #' List jobs, optionally filtered by study and/or status. `limit` (1 to 200) caps the
+    #' number returned; the service's default is 50, newest first. The response's `total`
+    #' is the count before the cap.
+    list_jobs = function(study = NULL, status = NULL, limit = NULL) {
       r <- .req("jobs")
-      q <- list(study = study, status = status)
+      q <- list(study = study, status = status, limit = limit)
       q <- q[!vapply(q, is.null, logical(1))]
       if (length(q)) r <- do.call(httr2::req_url_query, c(list(r), q))
       .json(r)
