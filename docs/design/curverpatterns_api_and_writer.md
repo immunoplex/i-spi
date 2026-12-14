@@ -105,7 +105,7 @@ to a table that no one writes yet.
 | `curveRcore` | Only if A10 chooses b or c: two columns or a function in the snapshot, a minor release, the generated migration |
 | `i-spi-compute` | `patterns` job type: the API and client accept it, a worker script calls `fit_diag_run()` (design note, section 6); the second queue key; the pin moves to the new release. A fit job enqueues one patterns job per experiment it touched |
 | I-SPI | The app reads the stored run (the report-shaped list of design note section 2), shows the staleness warning, and keeps its own copy of the engine until the stored rows are relied on; the recompute button |
-| `k8s-madi` | After the worker image is rolled; not part of this work |
+| The deployment repository | After the worker image is rolled; not part of this work |
 
 ## 8. Tests and how the build is checked
 
