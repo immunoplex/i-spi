@@ -1,6 +1,7 @@
 # curveRpatterns v0.1.0: plan to create the repository and move the engine
 
-Status: **proposed, for the owner's decisions** (section 8). Nothing has been created. It follows the
+Status: **carried out**: `curveRpatterns` 0.1.0 was tagged and released on 2026-12-13 (section 9 records where
+what was built differs from this plan; the sections before it are the plan as it was written). It follows the
 design note [`pattern_characterisation_worker.md`](pattern_characterisation_worker.md) (sections 4, 9, 10
 and 11, step 2), which settled what the package is and owns; this plan says what is done, in what order,
 how each step is checked, and what the code and content look like today. Evidence labels:
@@ -10,7 +11,7 @@ how each step is checked, and what the code and content look like today. Evidenc
 
 | In v0.1.0 | Not in v0.1.0 |
 |---|---|
-| The public repository `immunoplex/curveRpatterns` with the licence, the AI use statement, the contribution and commit rules, CI | The guides, the Quarto book and the website with the guides (v0.2.0, decision 25) |
+| The public repository `immunoplex/curveRpatterns` with the licence, the AI use statement, the contribution and commit rules, CI, and the pkgdown site of the reference index (published from the `gh-pages` branch, decision 56) | The guides and the Quarto book (v0.2.0, decision 25) |
 | The findings engine, the 19 detectors, the thresholds and versions, the 19 cards and the finding map, the documentation generator, the generated help topics, the fetch queries, the input fingerprint | The `patterns` job type in i-spi-compute and the second queue key (a later build step of the design) |
 | The tests moved unchanged, the documentation drift test, a scratch-database check of the declared tables against curveRcore 0.15.x | The app reading stored findings and the card library (app work, after the worker stores them) |
 | A tag `v0.1.0` and a GitHub release | The pins in i-spi-compute (a pull request after the tag, as for every package) |
@@ -64,8 +65,8 @@ same 16 fail and 6 error in the same six files in both).
 | findings engine (section 3) | `R/report.R` | |
 | thresholds and versions inside the two files | `R/thresholds.R` | `PATTERN_RULE_VERSION` `cards-1.0`, `FD_REPORT_VERSION` `fit-diagnostics-report/3.0` stay at their values |
 | `src/help/patterns/*.yaml` | `inst/cards/` | the 19 cards and `finding_map.yaml`; **masked first** (section 6) |
-| `src/help/pattern_notes/*.md` | `inst/help/patterns/` | generated again from the masked cards |
-| literature notes the cards cite | `inst/help/literature/` | only those cited (decision 18); a test fails on a card citing a note the package does not ship |
+| `src/help/pattern_notes/*.md` | `inst/topics/patterns/` | generated again from the masked cards (`inst/help` is a folder name R reserves, so the package uses `inst/topics`) |
+| literature notes the cards cite | `inst/topics/literature/` | only those cited (decision 18); a test fails on a card citing a note the package does not ship |
 | `tools/cards_docs.R` | `R/cards_docs.R` | exported so the package tests call it |
 | the 20 fetch-layer functions | `R/fetch.R` | take `con`; the SQL is copied unchanged; checked against curveRcore's schema (section 5) |
 | new | `R/fingerprint.R` | the input fingerprint, used by the worker and the app |
@@ -77,13 +78,13 @@ Each row is one pull request on `curveRpatterns` (the first is a commit to an em
 
 | # | Content | How it is checked |
 |---|---|---|
-| 1 | Skeleton: `DESCRIPTION` (Imports `curveRcore (>= 0.15.2)`, `DBI`, `jsonlite`, `yaml`; Suggests `testthat`, `RPostgres`, `withr`, `knitr`), `LICENSE` (AGPL-3.0-or-later text), `NAMESPACE`, `README.md`, `NEWS.md`, `AI_USE.md` (in the structure of the I-SPI one; the owner's wording is open question 39), `CONTRIBUTING.md` (commit rules: no AI as co-author, no trailer lines), `.github/workflows/commit-trailers.yaml`, `.Rbuildignore`, `.gitattributes` | the trailer check passes on a test pull request; `R CMD check` on the empty package |
-| 2 | Thresholds, fingerprint and the engine (`R/thresholds.R`, `R/engine.R`) with `test-pattern-engine*.R`, `test-pattern-cards.R` | the moved tests pass unchanged; the speed test's `identical()` checks pass |
-| 3 | The cards, the finding map and the literature notes (`inst/`), **masked**; `R/cards_docs.R`; the generated help topics | the drift test; every card has a topic; titles equal the card titles; every `see_also` and reference id resolves; the masking rule test (section 6) |
-| 4 | The findings engine and the fetch layer (`R/report.R`, `R/fetch.R`, `R/schema_uses.R`) with `test-fit-diagnostics*.R` | the moved tests pass; **a package run on the saved project 17 frames gives the same findings and pattern rows as the app's current code** (identical data frames) |
-| 5 | CI: `R CMD check` with a PostgreSQL 16 service container: curveRcore's scratch build (`build_scratch_schema.sh`) and `curveRcore::check_schema(con, uses)` for the tables and columns `R/schema_uses.R` declares; `_pkgdown.yml` and the pkgdown check (every exported function in the index) | the job fails when a declared table or column is not in the snapshot (shown by removing one on a scratch database) |
-| 6 | Pre-publication review (section 6), then the repository is made **public** | the checklist signed by the owner |
-| 7 | Release: `NEWS.md`, version 0.1.0, `release_curveRpatterns.sh` and `tag_curveRpatterns_v0.1.0.sh` in the owner's checkout (gitignored, as for the sibling packages), the tag run of CI | assets and tag run read as for curveRcore |
+| 1 | Skeleton: `DESCRIPTION` (Imports `curveRcore (>= 0.15.2)`, `DBI`, `digest`, `jsonlite`, `yaml`; Suggests `testthat`, `RPostgres`, `withr`, `knitr`), `LICENSE` (AGPL-3.0-or-later text), `NAMESPACE`, `README.md`, `NEWS.md`, `AI_USE.md` (in the structure of the I-SPI one; the owner's wording is open question 39), `CONTRIBUTING.md` (commit rules: no AI as co-author, no trailer lines), `.github/workflows/commit-trailers.yaml`, `.Rbuildignore`, `.gitattributes` | the trailer check passes on a test pull request; `R CMD check` on the empty package |
+| 2 | Thresholds, the findings engine, the report code and the fingerprint (`R/thresholds.R`, `R/report.R`, `R/engine.R`, `R/fingerprint.R`) and the 19 cards with the finding map (`inst/cards/`), with `test-pattern-engine*.R`, `test-pattern-cards.R` | the moved tests pass unchanged; the speed test's `identical()` checks pass |
+| 3 | The literature notes (`inst/topics/literature/`), `R/cards_docs.R` and the generated topics (`inst/topics/patterns/`), with the **masked** cards from step 2 | the drift test; every card has a topic; titles equal the card titles; every `see_also` and reference id resolves; the masking rule test (section 6) |
+| 4 | The fetch layer (`R/fetch.R`, `R/schema_uses.R`) and the moved tests of the report code (`test-report*.R`, `test-low-end.R`, `test-thresholds.R`) | the moved tests pass; **a package run on the saved project 17 frames gives the same findings and pattern rows as the app's current code** (identical data frames) |
+| 5 | CI: `R CMD check` with a PostgreSQL 16 service container, on curveRcore `v0.15.2` and on its `main`; `.github/scripts/schema_check.R` builds curveRcore's schema in a scratch database and runs `curveRcore::check_schema(con, uses)` for the tables and columns `R/schema_uses.R` declares; `_pkgdown.yml` and the pkgdown check (every exported function in the index) | the job fails when a declared table or column is not in the snapshot (shown by removing one on a scratch database) |
+| 6 | Pre-publication review (section 6), then the repository is made **public** (from a single squashed commit, section 9) | the checklist signed by the owner |
+| 7 | Release: `NEWS.md`, version 0.1.0, `release_curveRpatterns.sh` (local pre-release checks) and `tag_curveRpatterns_v0.1.0.sh` (checks `origin/main`, makes a signed tag and the GitHub release) in the owner's checkout (gitignored, as for the sibling packages), the tag run of CI | assets and tag run read as for curveRcore |
 
 After the tag: the i-spi-compute pin pull request (package added to `worker.Dockerfile` and `build-worker.yml`,
 with the `-patterns0.1.0` image tag), then the worker job type, then the app reads stored results. Those are
@@ -127,10 +128,28 @@ masked text; nothing private is committed and then removed, because the git hist
 | 53 | Repository: `immunoplex/curveRpatterns`, created **private**, made public at step 6 after the review | Yes: nothing is public until the content is read |
 | 54 | Authors in `DESCRIPTION` | The owner as author and maintainer (decision 28: the owner holds all responsibility); co-authors only where the owner names them |
 | 55 | Minimum R and the dependencies | R >= 4.1 as for curveRcore; Imports as in step 1 |
-| 56 | Site in v0.1.0 | pkgdown configuration and its check now (the reference index), the published site and the Quarto book with v0.2.0 |
+| 56 | Site in v0.1.0 | **Changed by the owner (2026-12-13):** the pkgdown site of the reference index is published with v0.1.0 (the workflow deploys it to `gh-pages` on a push to `main` and on a release); the Quarto book comes with v0.2.0 |
 | 57 | Order | I-SPI 1.12.4 (the split), then masking, then the package steps 1 to 7 |
 | 58 | Masking of subclass names in the cards | Mask only where a name identifies one analyte in a count or an example; leave general terms; the owner reads every changed sentence |
-| 39 | The AI use statement and `AI_USE.md` (still open) | The owner writes it; needed before step 6 |
+| 39 | The AI use statement and `AI_USE.md` | The owner writes it; needed before step 6. **Done:** the owner wrote it and it is in the repository |
 
 If decisions 53 to 58 are accepted, the first action is the split in I-SPI (step 0), since everything else
 depends on it, and nothing is created on GitHub before that is merged.
+
+## 9. As built (2026-12-13)
+
+| Topic | Plan | As built |
+|---|---|---|
+| Step split | Engine in step 2, cards in step 3, report code in step 4 | Step 2 carried the thresholds, the report code, the engine, the fingerprint and the masked cards; step 3 the generated topics, the literature notes and the generator; step 4 the fetch layer and the tests of the report code |
+| Help folder | `inst/help/` | `inst/topics/` (R reserves `inst/help`) |
+| Dependencies | `DBI`, `jsonlite`, `yaml` | plus `digest` (SHA-256 for the input fingerprint) |
+| Masking test | Public rules | Public rules for project numbers, dates, e-mail addresses, hosts and paths, and in the cards antigen and readout names; names of studies, people and hosts are in a private term list that is read from an environment variable or an untracked file, not in the repository |
+| Equivalence check (step 4) | One run on the saved project 17 frames | Six experiments of projects 17 and 50: the app's queries have no fixed row order, so frames are compared after sorting; no differences beyond floating-point noise of 1e-12 or less |
+| Schema check (step 5) | One run | Two curveRcore versions (`v0.15.2` and `main`), and a negative test that drops a column and a table to show the check reports them |
+| Publication | The repository created private and made public after the review | The early working history contained text that is masked in the final files, so the public repository starts from **one squashed commit**; the working history stays in a private archive repository |
+| Branch rules | Not specified | A ruleset on `main`: a pull request and the four checks are required, and the bypass list is empty |
+| Site | v0.2.0 | v0.1.0, see decision 56 |
+| Release | A tag and a GitHub release | A signed tag `v0.1.0` and a GitHub release, with the check workflow also run on the tag |
+
+Still to do after the tag, as in section 5: the i-spi-compute pin pull request, the worker job type, then the app
+reads stored results.
