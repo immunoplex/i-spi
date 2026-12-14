@@ -229,14 +229,7 @@ stdCurveWeightsServer <- function(id, pool, api = function() compute_api_client(
     # --- queue-panel helpers (namespaced duplicate -- see file header) ------
     chr0 <- function(x) if (is.null(x) || !length(x) || is.na(x[1])) "" else as.character(x[1])
     short_id <- function(x) { x <- chr0(x); if (nchar(x) > 10) paste0(substr(x, 1, 8), "…") else x }
-    approach_label <- function(x) {
-      a <- tolower(chr0(x))
-      if (identical(a, "bayesian")) "Bayesian"
-      else if (identical(a, "frequentist")) "Frequentist"
-      else if (identical(a, "weights_bayesian")) "Weights (Bayesian)"
-      else if (identical(a, "weights_frequentist")) "Weights (Frequentist)"
-      else if (nzchar(a)) a else "?"
-    }
+    approach_label <- function(x) queue_approach_label(x)
     n_curve_ids <- function(j) {
       n <- suppressWarnings(as.integer(j$n_curves %||% NA))
       if (is.na(n)) n <- length(unlist(j$curve_ids %||% list()))
@@ -245,24 +238,8 @@ stdCurveWeightsServer <- function(id, pool, api = function() compute_api_client(
     n_curves_phrase <- function(j) {
       k <- n_curve_ids(j); sprintf("%d curve%s", k, if (k == 1L) "" else "s")
     }
-    .parse_iso <- function(x) {                      # ISO8601 (UTC) -> POSIXct
-      if (is.null(x) || !length(x) || !nzchar(x)) return(NULL)
-      x2 <- sub("([+-][0-9]{2}):?([0-9]{2})$", "", sub("Z$", "", x))  # drop tz
-      t <- suppressWarnings(as.POSIXct(x2, format = "%Y-%m-%dT%H:%M:%OS", tz = "UTC"))
-      if (is.na(t)) NULL else t
-    }
 
-    fetch_queue_view <- function() {
-      running <- tryCatch(api()$list_jobs(status = "running")$jobs, error = function(e) NULL) %||% list()
-      queued  <- tryCatch(api()$list_jobs(status = "queued")$jobs,  error = function(e) NULL) %||% list()
-      if (length(queued) > 1) {
-        key <- vapply(queued, function(j) {
-          t <- .parse_iso(chr0(j$created_at)); if (is.null(t)) Inf else as.numeric(t)
-        }, numeric(1))
-        queued <- queued[order(key)]
-      }
-      list(running = running, queued = queued, at = Sys.time())
-    }
+    fetch_queue_view <- function() queue_snapshot(api())     # fit jobs, then patterns jobs (compute_queue_view.R)
 
     render_queue_block <- function(qv, mine = NULL) {
       if (is.null(qv)) return(list())
@@ -290,15 +267,31 @@ stdCurveWeightsServer <- function(id, pool, api = function() compute_api_client(
             tag_mine(j$job_id), shiny::tags$span(style = "color:#555;", det))))
         }
       }
+      # ---- queued, in the order a worker takes them: fit jobs, then patterns jobs ----
+      sp <- queue_split(queued)
+      n_total <- qv$queued_total %||% length(queued)
+      li <- function(j) shiny::tags$li(
+        sprintf("%s · %s · %s", short_id(j$job_id), approach_label(j$script_type), n_curves_phrase(j)),
+        tag_mine(j$job_id))
       out <- c(out, list(shiny::div(style = "margin-top:4px;font-weight:bold;",
-                                    sprintf("Queued (%d)", length(queued)))))
+                                    sprintf("Queued (%d)", n_total))))
       if (!length(queued)) {
         out <- c(out, list(shiny::div(style = "color:#787878;", "No jobs waiting.")))
       } else {
-        items <- lapply(queued, function(j) shiny::tags$li(
-          sprintf("%s · %s · %s", short_id(j$job_id), approach_label(j$script_type), n_curves_phrase(j)),
-          tag_mine(j$job_id)))
-        out <- c(out, list(shiny::tags$ol(style = "margin:2px 0 2px 20px;padding:0;", items)))
+        if (n_total > length(queued))
+          out <- c(out, list(shiny::div(style = "color:#787878;font-size:11px;",
+                   sprintf("Showing the newest %d of %d queued jobs.", length(queued), n_total))))
+        if (length(sp$fit))
+          out <- c(out, list(shiny::tags$ol(style = "margin:2px 0 2px 20px;padding:0;", lapply(sp$fit, li))))
+        if (length(sp$low)) {
+          out <- c(out, list(
+            shiny::div(style = "margin-top:4px;font-weight:bold;",
+                       sprintf("Patterns, low priority (%d)", length(sp$low))),
+            shiny::div(style = "color:#787878;font-size:11px;",
+                       "A worker takes these only when no other job is waiting."),
+            shiny::tags$ol(start = length(sp$fit) + 1L, style = "margin:2px 0 2px 20px;padding:0;",
+                           lapply(sp$low, li))))
+        }
       }
       out
     }

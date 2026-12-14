@@ -119,3 +119,74 @@ test_that("queue_approach_label names every job type, including patterns", {
   expect_equal(queue_approach_label(NULL), "?")
   expect_equal(queue_approach_label(""), "?")
 })
+
+test_that("queue_is_patterns is TRUE only for a patterns job", {
+  expect_true(queue_is_patterns(job("a", t1, "patterns")))
+  expect_true(queue_is_patterns(job("a", t1, "Patterns", "low")))
+  expect_false(queue_is_patterns(job("a", t1, "frequentist")))
+  expect_false(queue_is_patterns(job("a", t1, "weights_bayesian")))
+  expect_false(queue_is_patterns(list(job_id = "a")))
+})
+
+# a stand-in for the compute API client that records what it is asked
+fake_client <- function(running = list(), queued = list(), total = NULL, fail = FALSE) {
+  calls <- list()
+  list(
+    calls = function() calls,
+    list_jobs = function(status = NULL, limit = NULL, study = NULL) {
+      calls[[length(calls) + 1L]] <<- list(status = status, limit = limit)
+      if (fail) stop("API down")
+      switch(status, running = list(jobs = running, total = length(running)),
+                     queued  = list(jobs = queued,  total = total %||% length(queued)))
+    })
+}
+
+test_that("queue_snapshot asks for the full page, orders the queued jobs and keeps the service's total", {
+  cl <- fake_client(running = list(job("R", t1)),
+                    queued  = list(job("P", t1, "patterns", "low"), job("F2", t3), job("F1", t2)), total = 7L)
+  s <- queue_snapshot(cl)
+  expect_equal(ids(s$running), "R")
+  expect_equal(ids(s$queued), c("F1", "F2", "P"))
+  expect_equal(s$queued_total, 7L)
+  expect_s3_class(s$at, "POSIXct")
+  expect_true(all(vapply(cl$calls(), function(k) identical(k$limit, QUEUE_LIST_LIMIT), logical(1))))
+  expect_equal(sort(vapply(cl$calls(), function(k) k$status, character(1))), c("queued", "running"))
+})
+
+test_that("queue_snapshot: total never undercounts the listing; an API failure gives an empty snapshot", {
+  s <- queue_snapshot(fake_client(queued = list(job("a", t1), job("b", t2)), total = 1L))
+  expect_equal(s$queued_total, 2L)
+  e <- queue_snapshot(fake_client(fail = TRUE))
+  expect_equal(length(e$running), 0L); expect_equal(length(e$queued), 0L); expect_equal(e$queued_total, 0L)
+})
+
+# --- guards: the two modules must use the helpers (they are closures, so they are read as text) ---
+src_text <- function(f) {
+  cand <- c(f, file.path("src", f), file.path("../..", f), file.path("../../../src", f))
+  hit <- cand[file.exists(cand)][1]
+  if (is.na(hit)) skip(paste("cannot find", f))
+  paste(readLines(hit, warn = FALSE), collapse = "\n")
+}
+
+test_that("both modules fetch and order the queue through the helpers", {
+  for (f in c("std_curve_calc_module.R", "std_curve_weights_module.R")) {
+    s <- src_text(f)
+    expect_match(s, "fetch_queue_view <- function\\(\\) queue_snapshot\\(api\\(\\)\\)", info = f)
+    expect_match(s, "queue_split\\(queued\\)", info = f)
+    expect_match(s, "queue_approach_label\\(x\\)", info = f)
+    expect_false(grepl("queued\\[order\\(key\\)\\]", s), info = paste(f, "still sorts by creation time alone"))
+  }
+})
+
+test_that("the calculation module's resume skips patterns jobs and its position uses the two-queue order", {
+  s <- src_text("std_curve_calc_module.R")
+  expect_match(s, "if \\(queue_is_patterns\\(j\\)\\) next")
+  expect_match(s, "queue_position\\(st, job_api\\(\\)\\$list_jobs")
+  expect_equal(length(gregexpr("limit = QUEUE_LIST_LIMIT", s, fixed = TRUE)[[1]]) >= 4L, TRUE)
+})
+
+test_that("app.R sources the helper after the API client", {
+  s <- src_text("app.R")
+  a <- regexpr('source\\("compute_api_client.R"', s); b <- regexpr('source\\("compute_queue_view.R"', s)
+  expect_true(a > 0 && b > a)
+})

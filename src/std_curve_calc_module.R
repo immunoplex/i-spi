@@ -190,14 +190,7 @@ stdCurveCalcServer <- function(id, pool, api = function() compute_api_client(), 
     # on every JobStatus returned by GET /jobs (see app.py JobStatus).
     chr0 <- function(x) if (is.null(x) || !length(x) || is.na(x[1])) "" else as.character(x[1])
     short_id <- function(x) { x <- chr0(x); if (nchar(x) > 10) paste0(substr(x, 1, 8), "\u2026") else x }
-    approach_label <- function(x) {
-      a <- tolower(chr0(x))
-      if (identical(a, "bayesian")) "Bayesian"
-      else if (identical(a, "frequentist")) "Frequentist"
-      else if (identical(a, "weights_bayesian")) "Weights (Bayesian)"
-      else if (identical(a, "weights_frequentist")) "Weights (Frequentist)"
-      else if (nzchar(a)) a else "?"
-    }
+    approach_label <- function(x) queue_approach_label(x)
     n_curve_ids <- function(j) {
       n <- suppressWarnings(as.integer(j$n_curves %||% NA))
       if (is.na(n)) n <- length(unlist(j$curve_ids %||% list()))
@@ -209,19 +202,10 @@ stdCurveCalcServer <- function(id, pool, api = function() compute_api_client(), 
 
     # Pull running + queued jobs from the compute service. Error-guarded so a
     # transient API blip renders an empty snapshot rather than freezing the box.
-    # Queued jobs are ordered FIFO by created_at (the worker consumes the Redis
-    # list in submission/rpush order), which is the true wait order.
-    fetch_queue_view <- function() {
-      running <- tryCatch(api()$list_jobs(status = "running")$jobs, error = function(e) NULL) %||% list()
-      queued  <- tryCatch(api()$list_jobs(status = "queued")$jobs,  error = function(e) NULL) %||% list()
-      if (length(queued) > 1) {
-        key <- vapply(queued, function(j) {
-          t <- .parse_iso(chr0(j$created_at)); if (is.null(t)) Inf else as.numeric(t)
-        }, numeric(1))
-        queued <- queued[order(key)]
-      }
-      list(running = running, queued = queued, at = Sys.time())
-    }
+    # The service keeps two queues and a worker takes the fit queue first, so the
+    # true wait order is fit jobs by created_at, THEN patterns jobs (low priority);
+    # see compute_queue_view.R.
+    fetch_queue_view <- function() queue_snapshot(api())
 
     # Build the "This compute queue" section: each running job with its
     # approach, curve count, progress and ETA, then the ordered list of jobs
@@ -262,18 +246,31 @@ stdCurveCalcServer <- function(id, pool, api = function() compute_api_client(), 
         }
       }
 
-      # ---- queued (ordered, each with id / approach / curve count) ----------
+      # ---- queued, in the order a worker takes them: fit jobs, then patterns jobs ----
+      sp <- queue_split(queued)
+      n_total <- qv$queued_total %||% length(queued)
+      li <- function(j) shiny::tags$li(
+        sprintf("%s \u00b7 %s \u00b7 %s", short_id(j$job_id), approach_label(j$script_type), n_curves_phrase(j)),
+        tag_mine(j$job_id))
       out <- c(out, list(shiny::div(style = "margin-top:4px;font-weight:bold;",
-                                    sprintf("Queued (%d)", length(queued)))))
+                                    sprintf("Queued (%d)", n_total))))
       if (!length(queued)) {
         out <- c(out, list(shiny::div(style = "color:#787878;", "No jobs waiting.")))
       } else {
-        items <- lapply(queued, function(j)
-          shiny::tags$li(
-            sprintf("%s \u00b7 %s \u00b7 %s",
-                    short_id(j$job_id), approach_label(j$script_type), n_curves_phrase(j)),
-            tag_mine(j$job_id)))
-        out <- c(out, list(shiny::tags$ol(style = "margin:2px 0 2px 20px;padding:0;", items)))
+        if (n_total > length(queued))
+          out <- c(out, list(shiny::div(style = "color:#787878;font-size:11px;",
+                   sprintf("Showing the newest %d of %d queued jobs.", length(queued), n_total))))
+        if (length(sp$fit))
+          out <- c(out, list(shiny::tags$ol(style = "margin:2px 0 2px 20px;padding:0;", lapply(sp$fit, li))))
+        if (length(sp$low)) {
+          out <- c(out, list(
+            shiny::div(style = "margin-top:4px;font-weight:bold;",
+                       sprintf("Patterns, low priority (%d)", length(sp$low))),
+            shiny::div(style = "color:#787878;font-size:11px;",
+                       "A worker takes these only when no other job is waiting."),
+            shiny::tags$ol(start = length(sp$fit) + 1L, style = "margin:2px 0 2px 20px;padding:0;",
+                           lapply(sp$low, li))))
+        }
       }
       out
     }
@@ -560,22 +557,15 @@ stdCurveCalcServer <- function(id, pool, api = function() compute_api_client(), 
       if (!is.null(st)) {
         job_detail(st)
         if (!is.null(st$status)) job_state(st$status)
-        # Queue position: the worker consumes ispi:batch:queue FIFO (rpush at
-        # submit), so our wait = the QUEUED jobs created before us. Counting
-        # status=='queued' (not the raw list index) naturally drops cancelled
-        # jobs (worker skips them) and excludes the running one -> effective
-        # position. Only meaningful while WE are queued.
+        # Queue position: a worker takes the fit queue first (FIFO), then the
+        # low-priority patterns queue, so our wait is our rank in that order among
+        # the QUEUED jobs (queue_position). Counting status=='queued' naturally
+        # drops cancelled jobs (worker skips them) and excludes the running one.
+        # Only meaningful while WE are queued.
         if (identical(st$status, "queued")) {
-          queue_pos(tryCatch({
-            js   <- job_api()$list_jobs(status = "queued")$jobs
-            mine <- .parse_iso(st$created_at)
-            if (length(js) && !is.null(mine)) {
-              ahead <- 0L
-              for (j in js) { cj <- .parse_iso(j$created_at %||% "")
-                if (!is.null(cj) && cj < mine) ahead <- ahead + 1L }
-              list(pos = ahead + 1L, total = length(js))
-            } else NULL
-          }, error = function(e) NULL))
+          queue_pos(tryCatch(
+            queue_position(st, job_api()$list_jobs(status = "queued", limit = QUEUE_LIST_LIMIT)$jobs),
+            error = function(e) NULL))
         } else queue_pos(NULL)
         if (identical(st$status, "completed")) {
           calib_dirty(calib_dirty() + 1)
@@ -691,6 +681,9 @@ stdCurveCalcServer <- function(id, pool, api = function() compute_api_client(), 
         js <- if (!is.null(resp)) resp$jobs else NULL
         if (is.null(js) || !length(js)) return(NULL)
         for (j in js) {
+          # A patterns job (queued automatically after a fit) carries its fit's curve_ids but
+          # is never the user's own job: skip it, or a finished fit would resume as "patterns".
+          if (queue_is_patterns(j)) next
           cids <- suppressWarnings(as.integer(unlist(j$curve_ids)))
           if (length(cids) && any(cids %in% scope_ids)) return(j)
         }
@@ -698,9 +691,9 @@ stdCurveCalcServer <- function(id, pool, api = function() compute_api_client(), 
       }
       # Prefer an in-flight job (running, then queued); else the most recent.
       job <- tryCatch(
-        pick(api()$list_jobs(status = "running")) %||%
-        pick(api()$list_jobs(status = "queued"))  %||%
-        pick(api()$list_jobs()),
+        pick(api()$list_jobs(status = "running", limit = QUEUE_LIST_LIMIT)) %||%
+        pick(api()$list_jobs(status = "queued",  limit = QUEUE_LIST_LIMIT)) %||%
+        pick(api()$list_jobs(limit = QUEUE_LIST_LIMIT)),
         error = function(e) NULL)
       if (is.null(job)) return()
 

@@ -5,6 +5,17 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
+## Unreleased — Compute queue box: two queues, patterns jobs last
+
+The compute service now keeps a second, low-priority queue for `patterns` jobs, and a worker takes one only when
+no other job is waiting. The "This compute queue" box (Standard Curve and Precision Weights tabs) lists the queued
+jobs in the order a worker takes them: fit and weights jobs by creation time, then a separate "Patterns, low
+priority" list numbered on from them. "Your queue position" counts only the jobs that run before yours, so a
+patterns job never raises a fit job's position. A returning session no longer resumes a patterns job as its own job
+(it carries the curve ids of the fit that queued it). The queue lists up to 200 jobs instead of 50 and says when
+more are waiting. Nothing changes while no patterns job exists; an older service that sends no `queue` field is read
+by job type. New pure helpers in `src/compute_queue_view.R`, tested in `src/test-compute-queue-view.R`.
+
 ## Unreleased — Pattern cards: names masked in five cards
 
 The cards will be published in the `curveRpatterns` package, so the sentences that named a subclass with an
