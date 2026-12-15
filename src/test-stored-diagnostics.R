@@ -129,6 +129,21 @@ test_that("a curve finds its group by its own method and fit job", {
   expect_null(sd_group_of_curve(rows, 99, "bayesian"))
 })
 
-test_that("the app's settings list is the worker's (28 names, no duplicates)", {
-  expect_equal(length(SD_SETTINGS), 28L); expect_false(anyDuplicated(SD_SETTINGS) > 0)
+test_that("the app keeps no list of settings of its own: the lists come from the published library", {
+  expect_false(exists("SD_SETTINGS"))
+  expect_true(is.function(sd_fetch_settings_lists))
+})
+
+test_that("a fit setting changed after the latest fit means the fits need a refit, not that the check is stale", {
+  s <- sd_staleness(run(), now(fit_settings_latest_at = t0 + 100), "cards-1.0")
+  expect_false(s$stale); expect_true(s$fit_behind)
+  expect_false(sd_staleness(run(), now(fit_settings_latest_at = t0 - 100), "cards-1.0")$fit_behind)   # set before the fit
+  expect_false(sd_staleness(run(), now(fit_settings_latest_at = as.POSIXct(NA, tz = "UTC")), "cards-1.0")$fit_behind)   # never set
+  st <- sd_status(all_avail, list(current = run(), latest = run()), s)
+  expect_equal(st$base, "fresh"); expect_true(st$fit_behind)
+  txt <- sd_status_text(st)
+  expect_match(txt$detail, "refit"); expect_equal(txt$severity, "info")
+  expect_false(grepl("refit", sd_status_text(sd_status(all_avail, list(current = run(), latest = run()), sd_staleness(run(), now(), "cards-1.0")))$detail))
+  # the unknown comparison says nothing about the fits
+  expect_true(is.na(sd_staleness(run(), NULL)$fit_behind))
 })

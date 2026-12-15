@@ -33,16 +33,11 @@
 if (!exists("%||%", mode = "function"))
   `%||%` <- function(a, b) if (is.null(a) || length(a) == 0) b else a
 
-# The settings whose change makes a stored evaluation out of date. This is the list the worker
-# stamps with (curveRpatterns FD_SETTINGS); it is only used to COMPARE stamps, never to compute.
-SD_SETTINGS <- c("is_log_response", "is_log_independent", "model_form_list", "apply_prozone",
-                 "blank_option", "adapt_delta", "bayes_chains", "bayes_warmup", "bayes_sampling",
-                 "bayes_single_plate", "pcov_threshold", "include_measurement_error",
-                 "noise_model", "hook_handling", "hook_mask_sd", "hook_mask_max_levels",
-                 "low_end_handling", "low_end_sd", "low_end_min_sd", "low_end_levels",
-                 "low_end_sides", "low_end_max_per_curve", "low_end_min_plates",
-                 "group_scale_rule", "group_scale_max_plates",
-                 "posterior_estimates", "posterior_zero_prob", "posterior_min_samples")
+# Which settings make a stored evaluation out of date is NOT decided here: the worker publishes two lists
+# with the card library (calib_diag_rules.thresholds_json -> settings$evaluation, settings$fit) and
+# sd_fetch_settings_lists() reads them. evaluation = what the checks read; fit = what shapes a fit.
+# A change to an evaluation setting makes the stored evaluation out of date; a fit older than a change
+# to a fit setting was made under other settings (it needs a refit, not a new check).
 
 SD_STAMP_TABLES <- c("calib_fit", "calib_standards", "calib_samples")
 
@@ -66,17 +61,23 @@ SD_STAMP_TABLES <- c("calib_fit", "calib_standards", "calib_samples")
 #' @param now list from sd_fetch_stamps(): fits_latest_at, fits_row_count, settings_latest_at,
 #'   settings_row_count; NULL when the stamps could not be read.
 #' @param rule_version the newest published rule version (calib_diag_rules), or NULL when unknown.
-#' @return list(stale = TRUE/FALSE/NA, reasons = subset of "fits", "settings", "rules").
-#'   `stale` is NA when the comparison cannot be made: an unreadable stamp never means "fresh".
+#' @return list(stale = TRUE/FALSE/NA, reasons = subset of "fits", "settings", "rules", fit_behind =
+#'   TRUE/FALSE). `stale` is NA when the comparison cannot be made: an unreadable stamp never means
+#'   "fresh". `fit_behind` is TRUE when a fit-shaping setting changed after the latest fit
+#'   (now$fit_settings_latest_at > now$fits_latest_at): the fits were made under other settings, which
+#'   a new check cannot repair; they need a refit. It does not make the evaluation stale.
 sd_staleness <- function(run, now, rule_version = NULL) {
-  if (is.null(run) || is.null(now)) return(list(stale = NA, reasons = character()))
+  if (is.null(run) || is.null(now)) return(list(stale = NA, reasons = character(), fit_behind = NA))
   r <- as.list(run)
   why <- character()
   if (!.sd_time_eq(r$fits_latest_at, now$fits_latest_at) || !.sd_num_eq(r$fits_row_count, now$fits_row_count)) why <- c(why, "fits")
   if (!.sd_time_eq(r$settings_latest_at, now$settings_latest_at) || !.sd_num_eq(r$settings_row_count, now$settings_row_count)) why <- c(why, "settings")
   if (!is.null(rule_version) && length(rule_version) && !is.na(rule_version[1]) &&
       !identical(as.character(r$rule_version), as.character(rule_version[1]))) why <- c(why, "rules")
-  list(stale = length(why) > 0L, reasons = why)
+  fs <- suppressWarnings(as.numeric(as.POSIXct(now$fit_settings_latest_at, tz = "UTC")))
+  fl <- suppressWarnings(as.numeric(as.POSIXct(now$fits_latest_at, tz = "UTC")))
+  behind <- length(fs) == 1L && !is.na(fs) && (is.na(fl) || fs > fl + 0.002)
+  list(stale = length(why) > 0L, reasons = why, fit_behind = behind)
 }
 
 # ---- pure: which job of the compute service concerns an experiment? ---------------------------
@@ -136,7 +137,8 @@ sd_status <- function(curve_status, runs, staleness = NULL, snapshot = NULL, cur
     q <- tryCatch(queue_position(job$job, snapshot$queued), error = function(e) NULL)
     job$pos <- q$pos; job$total <- q$total
   }
-  list(base = base, reasons = why, job = job, partial = partial, queue_known = !is.null(snapshot), error = err)
+  list(base = base, reasons = why, job = job, partial = partial, queue_known = !is.null(snapshot), error = err,
+       fit_behind = isTRUE(staleness$fit_behind))
 }
 
 #' The status in words, for the app. Returns list(headline, detail, severity)
@@ -150,6 +152,7 @@ sd_status_text <- function(st) {
     sprintf(" It is queued for checking%s.", if (!is.null(j$pos)) sprintf(" (%d of %d in the queue, low priority)", j$pos, j$total) else "")
   }
   base <- st$base
+  fb <- if (isTRUE(st$fit_behind)) " A fit setting was changed after the latest fit, so the fits were made under other settings: refit to apply it." else ""
   if (identical(base, "no_fit"))
     return(list(headline = "No fit yet", detail = "These curves have no stored fit, so there is nothing to check.", severity = "none"))
   if (identical(base, "not_checked"))
@@ -169,12 +172,12 @@ sd_status_text <- function(st) {
     what <- c(fits = "the fits", settings = "the settings or masking", rules = "the pattern rules")[st$reasons]
     return(list(headline = "Out of date",
                 detail = paste0("The stored check was made before ", paste(what, collapse = " and "), " changed.", jtxt,
-                                if (is.null(j)) " Confirm a recheck to update it." else ""),
+                                if (is.null(j)) " Confirm a recheck to update it." else "", fb),
                 severity = "warn"))
   }
   list(headline = "Checked",
-       detail = paste0(if (isTRUE(st$partial)) "Some curves with a fit were not part of the stored check. " else "", trimws(jtxt)),
-       severity = if (isTRUE(st$partial)) "info" else "ok")
+       detail = trimws(paste0(if (isTRUE(st$partial)) "Some curves with a fit were not part of the stored check. " else "", trimws(jtxt), fb)),
+       severity = if (isTRUE(st$partial) || nzchar(fb)) "info" else "ok")
 }
 
 # ---- readers (SELECT only) -------------------------------------------------------------------
@@ -215,28 +218,47 @@ sd_fetch_runs <- function(pool, project, study, experiment) {
   list(current = if (nrow(cur)) cur[1, , drop = FALSE] else NULL, latest = r[1, , drop = FALSE])
 }
 
-#' What the fits and settings are now (same figures the worker stamps on a run).
-#' @return list(fits_latest_at, fits_row_count, settings_latest_at, settings_row_count), or NULL
-#'   when any stamp query fails: an unreadable stamp must never look like "nothing changed".
-sd_fetch_stamps <- function(pool, project, study, experiment) {
+#' The two settings lists published with the newest card library.
+#' @return list(evaluation = chr, fit = chr), or NULL when the library or the lists are not there (a
+#'   library published before the lists existed): the staleness of settings is then unknown.
+sd_fetch_settings_lists <- function(pool) {
+  r <- .calib_q(pool, sprintf("SELECT thresholds_json::text AS j FROM %s ORDER BY published_at DESC LIMIT 1", .tbl("calib_diag_rules")))
+  if (!nrow(r)) return(NULL)
+  th <- sd_group_json(r$j[1])
+  ev <- unlist(th$settings$evaluation); ft <- unlist(th$settings$fit)
+  if (!length(ev) || !length(ft)) return(NULL)
+  list(evaluation = as.character(ev), fit = as.character(ft))
+}
+
+#' What the fits and settings are now (the same figures the worker stamps on a run).
+#' @param lists from sd_fetch_settings_lists().
+#' @return list(fits_latest_at, fits_row_count, settings_latest_at, settings_row_count,
+#'   fit_settings_latest_at, fit_settings_row_count), or NULL when any query fails or the lists are
+#'   missing: an unreadable stamp must never look like "nothing changed".
+sd_fetch_stamps <- function(pool, project, study, experiment, lists = sd_fetch_settings_lists(pool)) {
+  if (is.null(lists)) return(NULL)
   par <- list(project, study, experiment)
   one <- function(sql, p) tryCatch(DBI::dbGetQuery(pool, sql, params = p), error = function(e) {
     message("stored_diagnostics: stamp query failed: ", conditionMessage(e)); NULL })
   fit <- lapply(SD_STAMP_TABLES, function(tb) one(sprintf(
     "SELECT count(*)::bigint AS n, max(t.created_at) AS latest FROM %s t JOIN %s cl ON cl.curve_id = t.curve_id WHERE %s",
     .tbl(tb), .tbl("curve_lookup"), .sd_scope), par))
-  ph <- paste0("$", 3L + seq_along(SD_SETTINGS), collapse = ", ")
-  st <- one(sprintf(
-    "SELECT count(*)::bigint AS n, max(updated_at) AS latest FROM %s
-      WHERE project_id IN (-1, $1) AND study_accession IN ('__none__', $2)
-        AND experiment_accession IN ('__none__', $3) AND param_name IN (%s)", .tbl("calib_settings"), ph),
-    c(par, as.list(SD_SETTINGS)))
-  if (any(vapply(fit, is.null, logical(1))) || is.null(st)) return(NULL)
+  set_stamp <- function(params) {
+    ph <- paste0("$", 3L + seq_along(params), collapse = ", ")
+    one(sprintf(
+      "SELECT count(*)::bigint AS n, max(updated_at) AS latest FROM %s
+        WHERE project_id IN (-1, $1) AND study_accession IN ('__none__', $2)
+          AND experiment_accession IN ('__none__', $3) AND param_name IN (%s)", .tbl("calib_settings"), ph),
+      c(par, as.list(params)))
+  }
+  st <- set_stamp(lists$evaluation); sf <- set_stamp(lists$fit)
+  if (any(vapply(fit, is.null, logical(1))) || is.null(st) || is.null(sf)) return(NULL)
   lat <- do.call(c, lapply(fit, function(d) as.POSIXct(d$latest, tz = "UTC")))
   lat <- lat[!is.na(lat)]
   list(fits_latest_at = if (length(lat)) max(lat) else as.POSIXct(NA, tz = "UTC"),
        fits_row_count = sum(vapply(fit, function(d) as.numeric(d$n), numeric(1))),
-       settings_latest_at = as.POSIXct(st$latest, tz = "UTC"), settings_row_count = as.numeric(st$n))
+       settings_latest_at = as.POSIXct(st$latest, tz = "UTC"), settings_row_count = as.numeric(st$n),
+       fit_settings_latest_at = as.POSIXct(sf$latest, tz = "UTC"), fit_settings_row_count = as.numeric(sf$n))
 }
 
 #' The newest published rule version (calib_diag_rules), or NULL.
