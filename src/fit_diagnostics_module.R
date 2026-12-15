@@ -30,8 +30,10 @@ fitDiagnosticsUI <- function(id) {
 #' @param scope  reactive -> list(study, experiment, project_id)
 #' @param fetch  function(pool, project, study, experiment) -> list of frames
 #'               (injectable for tests)
+#' @param build_report  NULL (the report is calculated from the result tables: fetch + fit_diag_build) or
+#'               function(pool, scope) -> report object, read from the stored check (stored_report.R sr_build)
 fitDiagnosticsServer <- function(id, scope, pool, reload_trigger = NULL,
-                                 fetch = fit_diag_fetch, api = NULL) {
+                                 fetch = fit_diag_fetch, api = NULL, build_report = NULL) {
   shiny::moduleServer(id, function(input, output, session) {
     ns <- session$ns
 
@@ -46,12 +48,16 @@ fitDiagnosticsServer <- function(id, scope, pool, reload_trigger = NULL,
 
     shiny::observeEvent(input$build, {
       s <- scope()
-      shiny::withProgress(message = "Collecting fit diagnostics...", value = 0.3, {
+      shiny::withProgress(message = if (is.null(build_report)) "Collecting fit diagnostics..." else "Reading the stored check...", value = 0.3, {
         res <- tryCatch({
-          d <- fetch(pool, s$project_id, s$study, s$experiment)
-          shiny::incProgress(0.4)
-          fit_diag_build(d, list(project_id = s$project_id, study = s$study, experiment = s$experiment),
-                         patterns = pattern_cards_enabled())
+          if (!is.null(build_report)) {
+            build_report(pool, s)
+          } else {
+            d <- fetch(pool, s$project_id, s$study, s$experiment)
+            shiny::incProgress(0.4)
+            fit_diag_build(d, list(project_id = s$project_id, study = s$study, experiment = s$experiment),
+                           patterns = pattern_cards_enabled())
+          }
         }, error = function(e) e)
       })
       if (inherits(res, "error"))
