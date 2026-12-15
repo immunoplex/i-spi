@@ -5,7 +5,24 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
-## Unreleased — The pattern Help notes are read from the stored library when opened
+## v1.13.0 — The app reads the stored fit diagnostics only; it calculates none
+
+The fit diagnostics and pattern results are calculated by the compute service (`curveRpatterns`, worker image 1.11.0,
+rule version `cards-1.1`) and stored in the `calib_diag_*` tables. From this release the app only reads and shows
+them. It needs compute 1.11.0 and the stored results; an experiment with no stored check says so in words and offers
+Recompute. Each curve carries only its own verdict; the result for a whole fit group is shown once, in a banner.
+
+- **Status line and Recompute** (Standard Curve): the stored check is current, stale (fits, settings or rules changed), behind, or
+  not yet made; Recompute sends a forced `patterns` job through the compute API (trigger `recompute`) and the queue box shows it.
+  Settings and mask saves mark the check stale and ask to confirm before a job is sent; nothing is queued automatically.
+- **Strip, overview, Fit diagnostics report, downloads and the post-fit notice** are all built from the stored rows
+  (`src/stored_*.R`); the report is rebuilt from them and matched against the old live report on a real experiment.
+- **No live engine**: `pattern_engine.R`, `fit_diagnostics_findings.R`, the live servers and their tests are deleted; the pure
+  display helpers are in `src/fit_diag_display.R`.
+- **Card text, finding map and the pattern Help notes** come from the stored card library (details below). The pattern cards
+  stay hidden by default (`ispi.enable_pattern_cards`), as in 1.12.3.
+
+### The pattern Help notes are read from the stored library when opened
 
 The Help notes of the pattern cards (`patterns.<id>`, `patterns.index`) are no longer files. When a note is opened,
 `help_entry_for_id()` asks the reader set in `app.R` (`options(ispi.help_topic_reader)`), which reads the note from
@@ -16,7 +33,7 @@ from the stored card. The link to a note is drawn without reading anything. Dele
 (20 files) and its entry in `HELP_CONTENT_DIRS`. The weak-standard literature notes stay as files. `docs/patterns.md`
 is unchanged. Tested in `src/test-stored-topics.R`.
 
-## Unreleased — The app keeps no copy of the pattern card text
+### The app keeps no copy of the pattern card text
 
 The pattern cards and the finding map are read from the stored card library of the run's rule version
 (`calib_diag_card.card_json` and `calib_diag_rules.finding_map_json`), not from files. A published library never
@@ -28,7 +45,7 @@ static copies (header changed; edited by hand from now on). `src/testdata/patter
 are a copy of the `cards-1.1` library for the tests; the stored card JSON equalled the old YAML for all 19 cards.
 Tested in `src/test-stored-cards.R`.
 
-## Unreleased — Compute queue box: two queues, patterns jobs last
+### Compute queue box: two queues, patterns jobs last
 
 The compute service now keeps a second, low-priority queue for `patterns` jobs, and a worker takes one only when
 no other job is waiting. The "This compute queue" box (Standard Curve and Precision Weights tabs) lists the queued
@@ -39,7 +56,7 @@ patterns job never raises a fit job's position. A returning session no longer re
 more are waiting. Nothing changes while no patterns job exists; an older service that sends no `queue` field is read
 by job type. New pure helpers in `src/compute_queue_view.R`, tested in `src/test-compute-queue-view.R`.
 
-## Unreleased — Pattern cards: names masked in five cards
+### Pattern cards: names masked in five cards
 
 The cards will be published in the `curveRpatterns` package, so the sentences that named a subclass with an
 antigen, a functional readout, or an antigen are reworded (no change to any threshold, rule, evidence label or
