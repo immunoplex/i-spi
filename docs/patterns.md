@@ -1,4 +1,4 @@
-<!-- Generated from src/help/patterns by tools/cards_docs.R; do not edit -->
+<!-- Copied from the stored pattern card library (rule version cards-1.1, made by curveRpatterns); a static copy, edited by hand -->
 
 # Pattern reference
 
@@ -1164,5 +1164,5 @@ The likely causes of this pattern cannot be told apart from the stored data. The
 - Miller et al. 2018
 - I-SPI help: Weak standard
 
-**How this document is made.** The text of this document is generated from the pattern cards in the folder src/help/patterns, without retyping. To change it, edit the card and run the generator again (see tools/README.md); this file is not edited by hand.
+**How this document is made.** The text of this document was copied from the stored pattern card library (rule version cards-1.1, made by curveRpatterns). The library in the database is the source; this file is a static copy that is edited by hand.
 

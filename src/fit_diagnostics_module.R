@@ -116,7 +116,7 @@ fitDiagnosticsServer <- function(id, scope, pool, reload_trigger = NULL, api = N
     # (default on) leaves the cards out; the export is self-contained either way.
     output$dl_llm <- shiny::downloadHandler(filename = function() fname("llm.md"),
       content = function(file) {
-        cards <- if (isFALSE(input$include_cards)) NULL else tryCatch(pattern_cards(), error = function(e) NULL)
+        cards <- if (isFALSE(input$include_cards)) NULL else rpt()$cards
         writeLines(fit_diag_report_llm(rpt(), cards = cards), file, useBytes = TRUE)
       })
     output$dl_json <- shiny::downloadHandler(filename = function() fname("json"),

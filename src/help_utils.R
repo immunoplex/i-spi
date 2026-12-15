@@ -79,7 +79,7 @@ HELP_CONTENT_DIRS <- c(
   "help/settings", "help/compute", "help/data", "help/qc",
   "help/study_overview", "help/glossary", "help/project", "help/import",
   "help/schema",
-  # generated from the pattern cards in help/patterns by tools/cards_docs.R (not edited by hand)
+  # static copy of the stored pattern card text (source: the card library in the database)
   "help/pattern_notes"
 )
 

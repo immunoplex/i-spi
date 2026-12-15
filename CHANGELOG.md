@@ -5,6 +5,18 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
+## Unreleased — The app keeps no copy of the pattern card text
+
+The pattern cards and the finding map are read from the stored card library of the run's rule version
+(`calib_diag_card.card_json` and `calib_diag_rules.finding_map_json`), not from files. A published library never
+changes under one rule version, so a read is kept for the session; a failed read is not kept, and the strip, overview
+and report say so instead of drawing without text. New `src/stored_cards.R` (`sc_library`, `sc_cards`, parsers).
+Deleted: `src/help/patterns/*.yaml` and `finding_map.yaml`, `tools/cards_docs.R` and `tools/README.md`, and the tests
+of the YAML files and the generator. The help notes in `src/help/pattern_notes` and `docs/patterns.md` stay as
+static copies (header changed; edited by hand from now on). `src/testdata/pattern_cards.json` and `finding_map.json`
+are a copy of the `cards-1.1` library for the tests; the stored card JSON equalled the old YAML for all 19 cards.
+Tested in `src/test-stored-cards.R`.
+
 ## Unreleased — Compute queue box: two queues, patterns jobs last
 
 The compute service now keeps a second, low-priority queue for `patterns` jobs, and a worker takes one only when

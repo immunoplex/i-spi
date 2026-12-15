@@ -8,12 +8,18 @@
 .sr_find <- function(f) { cand <- c(f, file.path("src", f), file.path("../../", f), file.path("../../../src", f))
   h <- cand[file.exists(cand)][1]; if (is.na(h)) stop("cannot find ", f); h }
 library(testthat); library(shiny)
-for (f in c("compute_queue_view.R", "stored_diagnostics.R", "diagnostics_overview.R", "fit_diag_display.R",
+for (f in c("compute_queue_view.R", "stored_diagnostics.R", "diagnostics_overview.R", "fit_diag_display.R", "stored_cards.R",
             "fit_diagnostics_report.R", "fit_diagnostics_module.R", "stored_report.R")) {
   chk <- c(compute_queue_view.R = "queue_position", stored_diagnostics.R = "sd_status", diagnostics_overview.R = "ov_long",
-           fit_diag_display.R = "FD_PATTERN_KEYS", fit_diagnostics_report.R = ".fd_key_evidence",
+           fit_diag_display.R = "FD_PATTERN_KEYS", stored_cards.R = "sc_cards_parse", fit_diagnostics_report.R = ".fd_key_evidence",
            fit_diagnostics_module.R = "fitDiagnosticsServer", stored_report.R = "sr_rep")[[f]]
   if (!exists(chk)) { if (f == "fit_diagnostics_module.R" && !exists("help_icon")) help_icon <- function(...) NULL; source(.sr_find(f)) }
+}
+.test_card_frame <- function() {
+  x <- jsonlite::fromJSON(.sr_find("testdata/pattern_cards.json"), simplifyVector = FALSE)
+  data.frame(card_id = vapply(x, function(c) c$id, character(1)),
+             card_json = vapply(x, function(c) as.character(jsonlite::toJSON(c, auto_unbox = TRUE, null = "null")), character(1)),
+             stringsAsFactors = FALSE)
 }
 J <- function(x) as.character(jsonlite::toJSON(x, auto_unbox = TRUE, null = "null", na = "null", digits = NA, dataframe = "rows"))
 
@@ -172,7 +178,7 @@ test_that("the JSON keeps the report keys and adds patterns, rule versions and c
 })
 
 test_that("the LLM export has the card text of each fired pattern and not of the others", {
-  cards <- pattern_cards()
+  cards <- sc_cards_parse(.test_card_frame())
   llm <- fit_diag_report_llm(rep, cards = cards)
   expect_length(llm, 1L)
   cnt <- function(s) sum(gregexpr(s, llm, fixed = TRUE)[[1]] > 0)

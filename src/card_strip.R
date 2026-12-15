@@ -11,13 +11,13 @@
 #
 # The functions here draw the state that stored_strip.R builds from the stored check (ss_view); they need
 # no Shiny session and no database. Titles, "In brief" lines, first checks, evidence labels
-# and notes are read from the card YAML (pattern_cards()); nothing is retyped here.
+# and notes are read from the stored card library (stored_cards.R); nothing is retyped here.
 # Levels and colours come from diagnostics_overview.R (OV_LEVEL_*).
 #
 # Needs: fit_diag_display.R, fit_diagnostics_report.R, diagnostics_overview.R.
-# The YAML cards themselves are not help topics, so "Full card text" opens a window built
-# from the same YAML that the Fit diagnostics report prints (.fd_card_md); the references
-# link to help topics where a card names one that exists. The help topic generated from
+# The cards themselves are not help topics, so "Full card text" opens a window built
+# from the same card text that the Fit diagnostics report prints (.fd_card_md); the references
+# link to help topics where a card names one that exists. The help topic copied from
 # each card (patterns.<id>, help/pattern_notes) is offered as a second link, "Help topic",
 # when it is in the help registry.
 # =============================================================================
@@ -30,7 +30,7 @@ CS_SHORT_LEVEL <- c(detected = "Detected", indicated = "Indicated",
 .cs_one <- function(x) paste(as.character(unlist(x)), collapse = " ")
 .cs_cap <- function(x) paste0(toupper(substring(x, 1, 1)), substring(x, 2))
 
-# Plain text with the **bold** marks of the card YAML turned into <strong>.
+# Plain text with the **bold** marks of the card text turned into <strong>.
 .cs_md <- function(txt) {
   h <- htmltools::htmlEscape(.cs_one(txt))
   htmltools::HTML(gsub("\\*\\*(.+?)\\*\\*", "<strong>\\1</strong>", h, perl = TRUE))
@@ -40,7 +40,7 @@ CS_SHORT_LEVEL <- c(detected = "Detected", indicated = "Indicated",
 cs_pretty_key <- function(key) gsub("_", " ", key, fixed = TRUE)
 
 
-# ---- card text (from the YAML) -----------------------------------------------------------
+# ---- card text (from the stored library) -----------------------------------------------------------
 # The evidence labels of a card: those of its mechanisms, in the order Shown, Supported,
 # Hypothesis, Convention (others as the card words them, after those), plus Convention when
 # the card has detector thresholds (the cut-offs of the detectors are Conventions).
@@ -80,7 +80,7 @@ cs_mechanisms <- function(cd) {
   onclick = sprintf("Shiny.setInputValue('%s', {id: '%s', nonce: Math.random()}, {priority:'event'}); return false;",
                     ns("full_card"), id), "Full card text")
 
-# The link to the card's help topic (patterns.<id>, generated from the card by tools/cards_docs.R),
+# The link to the card's help topic (patterns.<id>, a static copy of the card text in help/pattern_notes),
 # or NULL when the topic is not in the help registry: the strip is then unchanged.
 .cs_topic_link <- function(id, ns) {
   hid <- paste0("patterns.", id)
@@ -160,7 +160,7 @@ cs_not_detected <- function(rows, cards) {
 }
 
 # The strip for the state returned by cs_view(). `cards` is pattern_cards() (a list named by
-# card id, or NULL when the YAML could not be read: ids are then shown without text). `ns`
+# card id, or NULL when the library could not be read: ids are then shown without text). `ns`
 # is session$ns (the namespaced inputs of the links). `help_note` is an optional help icon.
 cs_strip <- function(view, cards = NULL, ns = identity, help_note = NULL) {
   box <- function(...) htmltools::tags$div(class = "cs-strip", cs_style(), ...)

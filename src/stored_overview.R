@@ -127,7 +127,7 @@ ov_view_stored <- function(sd, long_all, brief = list(), source = NULL, only_fin
 diagOverviewStoredServer <- function(id, pool, scope, reload_trigger = NULL, source_map = function() as.character,
                                      on_select = NULL, read_status = stored_diagnostics, read_overview = sd_fetch_overview,
                                      read_keys = sd_fetch_pattern_keys,
-                                     cards = function() tryCatch(pattern_cards(), error = function(e) NULL)) {
+                                     cards = NULL, read_cards = sc_cards) {
   shiny::moduleServer(id, function(input, output, session) {
     ns <- session$ns
     state <- shiny::reactiveVal(NULL)    # list(sd, long)
@@ -162,7 +162,8 @@ diagOverviewStoredServer <- function(id, pool, scope, reload_trigger = NULL, sou
       if (!is.null(err())) return(shiny::div(class = "alert alert-danger", paste("The overview could not be read:", err())))
       st <- state()
       if (is.null(st)) return(shiny::div(class = "alert alert-info", "Press Build overview to read the stored check of this experiment."))
-      ov_view_stored(st$sd, st$long, ov_brief_from_cards(cards()), source = input$source,
+      ov_view_stored(st$sd, st$long,
+                     ov_brief_from_cards(if (!is.null(cards)) cards() else tryCatch(read_cards(pool, st$sd$runs$current$rule_version), error = function(e) NULL)), source = input$source,
                      only_findings = isTRUE(input$only_findings), keep_unassessed = isTRUE(input$keep_unassessed), click_id = ns("cell"))
     })
 
