@@ -18,7 +18,7 @@
 # The cards themselves are not help topics, so "Full card text" opens a window built
 # from the same card text that the Fit diagnostics report prints (.fd_card_md); the references
 # link to help topics where a card names one that exists. The help topic copied from
-# each card (patterns.<id>, help/pattern_notes) is offered as a second link, "Help topic",
+# each card (patterns.<id>, read from the stored library when opened) is offered as a second link, "Help topic",
 # when it is in the help registry.
 # =============================================================================
 
@@ -80,12 +80,14 @@ cs_mechanisms <- function(cd) {
   onclick = sprintf("Shiny.setInputValue('%s', {id: '%s', nonce: Math.random()}, {priority:'event'}); return false;",
                     ns("full_card"), id), "Full card text")
 
-# The link to the card's help topic (patterns.<id>, a static copy of the card text in help/pattern_notes),
-# or NULL when the topic is not in the help registry: the strip is then unchanged.
+# The link to the card's help topic (patterns.<id>, read from the stored library when it is opened). Shown when the
+# topic reader is set (the card itself came from the same library); without it, only when the registry holds the
+# topic. NULL otherwise: the strip is then unchanged.
 .cs_topic_link <- function(id, ns) {
   hid <- paste0("patterns.", id)
-  ok <- exists("help_entry_for_id", mode = "function") &&
-    !is.null(tryCatch(help_entry_for_id(hid), error = function(e) NULL))
+  ok <- is.function(getOption("ispi.help_topic_reader")) ||
+    (exists("help_entry_for_id", mode = "function") &&
+       !is.null(tryCatch(help_entry_for_id(hid), error = function(e) NULL)))
   if (!ok) return(NULL)
   htmltools::tagList(" ", htmltools::tags$a(href = "#", class = "cs-topic",
     onclick = sprintf("Shiny.setInputValue('%s', '%s', {priority:'event'}); return false;", ns("help_show"), hid),

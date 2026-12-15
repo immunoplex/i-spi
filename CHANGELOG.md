@@ -5,6 +5,17 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
+## Unreleased — The pattern Help notes are read from the stored library when opened
+
+The Help notes of the pattern cards (`patterns.<id>`, `patterns.index`) are no longer files. When a note is opened,
+`help_entry_for_id()` asks the reader set in `app.R` (`options(ispi.help_topic_reader)`), which reads the note from
+`calib_diag_topic` for the latest published rule version (new `src/stored_topics.R`). A note is cached per rule
+version; the latest rule version is re-read every ten minutes; a failed read shows no note and is not kept. There is
+no file fallback: the app needs the database for everything else. The note's "see also" links and references come
+from the stored card. The link to a note is drawn without reading anything. Deleted: `src/help/pattern_notes`
+(20 files) and its entry in `HELP_CONTENT_DIRS`. The weak-standard literature notes stay as files. `docs/patterns.md`
+is unchanged. Tested in `src/test-stored-topics.R`.
+
 ## Unreleased — The app keeps no copy of the pattern card text
 
 The pattern cards and the finding map are read from the stored card library of the run's rule version
