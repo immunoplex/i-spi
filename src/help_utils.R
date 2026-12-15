@@ -78,9 +78,8 @@
 HELP_CONTENT_DIRS <- c(
   "help/settings", "help/compute", "help/data", "help/qc",
   "help/study_overview", "help/glossary", "help/project", "help/import",
-  "help/schema",
-  # static copy of the stored pattern card text (source: the card library in the database)
-  "help/pattern_notes"
+  "help/schema"
+  # the pattern notes (patterns.<id>) are not files: stored_topics.R reads them from the database when opened
 )
 
 # internal null/empty coalesce (NOT an operator, to avoid clobbering %||%)
@@ -251,10 +250,22 @@ load_help_merged <- function(dirs) {
 # from a per-row drill icon in the SAME module) -- one shared observer has to
 # resolve whichever kind of value it receives, so this is the one place that
 # needs to try both rather than each caller guessing which lookup applies.
+.help_lazy_entry <- function(help_id) {
+  f <- getOption("ispi.help_topic_reader")
+  if (!is.function(f) || !is.character(help_id) || length(help_id) != 1L || !grepl("^patterns\\.", help_id)) return(NULL)
+  tryCatch(f(help_id), error = function(e) NULL)
+}
+
 help_entry_for_id <- function(help_id, help = NULL) {
-  reg <- .help_registry(help); if (is.null(reg)) return(NULL)
-  entry <- reg[[help_id]]
+  reg <- .help_registry(help)
+  entry <- if (is.null(reg)) NULL else reg[[help_id]]
   if (!is.null(entry)) return(entry)
+  # a note the app does not keep as a file (the pattern notes): read when it is opened
+  if (is.null(help)) {
+    lazy <- .help_lazy_entry(help_id)
+    if (!is.null(lazy)) return(lazy)
+  }
+  if (is.null(reg)) return(NULL)
   help_concept_for_param(help_id, reg)
 }
 

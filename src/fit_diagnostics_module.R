@@ -84,7 +84,7 @@ fitDiagnosticsServer <- function(id, scope, pool, reload_trigger = NULL, api = N
     # is none or the topics are not in the help registry.
     output$pattern_help <- shiny::renderUI({
       r <- rpt(); if (is.null(r)) return(NULL)
-      fit_diag_pattern_help_links(tryCatch(.fd_fired(r), error = function(e) character(0)))
+      fit_diag_pattern_help_links(tryCatch(.fd_fired(r), error = function(e) character(0)), cards = r$cards)
     })
 
     output$actions <- shiny::renderUI({
@@ -174,11 +174,14 @@ fit_diag_weak_standard_panel <- function(ws) {
 
 # Links to the help topics (patterns.<id>) of the given pattern ids, opened by the app-level
 # help_show input like every help_icon(). NULL when no id has a topic in the help registry.
-fit_diag_pattern_help_links <- function(ids, help = NULL) {
+fit_diag_pattern_help_links <- function(ids, help = NULL, cards = NULL) {
   ids <- as.character(ids)
   if (!length(ids) || !exists("help_entry_for_id", mode = "function")) return(NULL)
+  lazy <- is.function(getOption("ispi.help_topic_reader"))
   links <- lapply(ids, function(p) {
-    e <- tryCatch(help_entry_for_id(paste0("patterns.", p), help), error = function(e) NULL)
+    # read when opened: with the topic reader set, the title is the stored card's and nothing is read here
+    e <- if (lazy && !is.null(cards[[p]]$title)) list(title = cards[[p]]$title)
+         else tryCatch(help_entry_for_id(paste0("patterns.", p), help), error = function(e) NULL)
     if (is.null(e)) return(NULL)
     shiny::tags$li(shiny::tags$a(href = "#", class = "fd-pattern-help",
       onclick = sprintf("Shiny.setInputValue('help_show', 'patterns.%s', {priority:'event'}); return false;", p),

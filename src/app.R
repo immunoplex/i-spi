@@ -1246,6 +1246,8 @@ server <- function(input, output, session) {
       source("diagnostics_overview.R", local = TRUE)   # Compare fits: Diagnostics overview mode (pure functions + small module)
       source("card_strip.R", local = TRUE)             # Explore fits: pattern card strip under the plot (pure functions + small module; needs the two files above)
       source("stored_cards.R", local = TRUE)           # the pattern cards and finding map read from the stored card library (needs stored_diagnostics.R)
+      source("stored_topics.R", local = TRUE)          # the pattern Help notes, read from the stored library when opened (needs stored_cards.R)
+      options(ispi.help_topic_reader = function(id) st_topic_entry(db_pool, id))
       source("stored_strip.R", local = TRUE)           # ... and the same strip read from the stored check (needs stored_diagnostics.R)
       source("stored_overview.R", local = TRUE)        # ... and the Compare fits overview read from the stored check (needs diagnostics_overview.R, stored_strip.R)
       source("stored_report.R", local = TRUE)          # ... and the Fit diagnostics report object built from the stored check (feeds fit_diagnostics_report.R)
