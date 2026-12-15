@@ -26,7 +26,7 @@ mk_pat <- function(curve, method, over = list()) {
 }
 mk_rows <- function(pat, group_json = NULL) list(
   pattern = pat,
-  curve = data.frame(curve_id = 7, method = "frequentist", fit_job_id = "job1", stringsAsFactors = FALSE),
+  curve = data.frame(curve_id = 7, method = "frequentist", fit_job_id = "job1", multiplate_group_id = "g1", stringsAsFactors = FALSE),
   group = data.frame(multiplate_group_id = "g1", method = "frequentist", fit_job_id = "job1", n_curves = 3,
                      group_json = if (is.null(group_json)) NA_character_ else group_json, stringsAsFactors = FALSE))
 sd_ok <- list(runs = list(current = list(run_id = 1, rule_version = "cards-1.1")),

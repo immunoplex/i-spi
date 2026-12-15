@@ -278,11 +278,17 @@ sd_fetch_rows <- function(pool, run_id, curve_ids = NULL) {
     sprintf(" AND x.curve_id IN (%s)", paste(sprintf("%.0f", ids), collapse = ","))
   }
   q <- function(tb, cols) .calib_q(pool, sprintf("SELECT %s FROM %s x WHERE x.run_id = $1%s", cols, .tbl(tb), flt), params = list(rid))
-  curve <- q("calib_diag_curve", "x.curve_id::float8 AS curve_id, x.method, x.fit_job_id, x.is_fallback, x.basis_group_size, x.detail_json::text AS detail_json")
+  # A fit job holds many fit groups, so a curve is tied to its group by the multiplate group of curve_lookup
+  # (the stored curve row has none): group key = multiplate_group_id + method + fit_job_id.
+  curve <- .calib_q(pool, sprintf("SELECT x.curve_id::float8 AS curve_id, x.method, x.fit_job_id, x.is_fallback, x.basis_group_size,
+      x.detail_json::text AS detail_json, cl.multiplate_group_id::text AS multiplate_group_id
+    FROM %s x LEFT JOIN %s cl ON cl.curve_id = x.curve_id WHERE x.run_id = $1%s", .tbl("calib_diag_curve"), .tbl("curve_lookup"), flt), params = list(rid))
   jobs <- unique(as.character(curve$fit_job_id))
   group <- .calib_q(pool, sprintf("SELECT g.multiplate_group_id, g.method, g.fit_job_id, g.n_curves, g.group_json::text AS group_json FROM %s g WHERE g.run_id = $1", .tbl("calib_diag_group")),
                     params = list(rid))
-  if (!is.null(curve_ids) && nrow(group) && length(jobs)) group <- group[group$fit_job_id %in% jobs, , drop = FALSE]
+  if (!is.null(curve_ids) && nrow(group) && nrow(curve))
+    group <- group[paste(group$multiplate_group_id, group$method, group$fit_job_id) %in%
+                     paste(curve$multiplate_group_id, curve$method, curve$fit_job_id), , drop = FALSE]
   list(curve = curve, group = group,
        pattern = q("calib_diag_pattern", "x.curve_id::float8 AS curve_id, x.method, x.pattern, x.basis, x.level, x.evidence_label, x.evidence_json::text AS evidence_json, x.reason, x.needs_missing, x.assess"),
        finding = q("calib_diag_finding", "x.curve_id::float8 AS curve_id, x.method, x.finding, x.basis, x.severity, x.message, x.evidence, x.action, x.card, x.short_message"),
@@ -310,7 +316,10 @@ sd_detail_json <- sd_group_json
 sd_group_of_curve <- function(rows, curve_id, method) {
   cv <- rows$curve[as.numeric(rows$curve$curve_id) == as.numeric(curve_id) & rows$curve$method == method, , drop = FALSE]
   if (!nrow(cv)) return(NULL)
-  g <- rows$group[rows$group$method == method & as.character(rows$group$fit_job_id) == as.character(cv$fit_job_id[1]), , drop = FALSE]
+  mg <- cv$multiplate_group_id[1]
+  if (is.null(mg) || is.na(mg)) return(NULL)             # never guess a group: a job holds many
+  g <- rows$group[rows$group$method == method & as.character(rows$group$fit_job_id) == as.character(cv$fit_job_id[1]) &
+                  as.character(rows$group$multiplate_group_id) == as.character(mg), , drop = FALSE]
   if (!nrow(g)) NULL else sd_group_json(g$group_json[1])
 }
 

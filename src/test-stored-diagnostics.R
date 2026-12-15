@@ -120,13 +120,23 @@ test_that("group_json is parsed, and a group stored before the unit patterns exi
 })
 
 test_that("a curve finds its group by its own method and fit job", {
-  rows <- list(curve = data.frame(curve_id = c(1, 2), method = "bayesian", fit_job_id = c("J1", "J2"), stringsAsFactors = FALSE),
+  rows <- list(curve = data.frame(curve_id = c(1, 2), method = "bayesian", fit_job_id = c("J1", "J2"), multiplate_group_id = "g", stringsAsFactors = FALSE),
                group = data.frame(multiplate_group_id = "g", method = "bayesian", fit_job_id = c("J1", "J2"),
                                   group_json = c('{"antigen":"one"}', '{"antigen":"two"}'), stringsAsFactors = FALSE))
   expect_equal(sd_group_of_curve(rows, 1, "bayesian")$antigen, "one")
   expect_equal(sd_group_of_curve(rows, 2, "bayesian")$antigen, "two")
   expect_null(sd_group_of_curve(rows, 2, "frequentist"))
   expect_null(sd_group_of_curve(rows, 99, "bayesian"))
+})
+
+test_that("one fit job holds many groups: a curve gets the group of its own multiplate group, never the first", {
+  rows <- list(curve = data.frame(curve_id = c(1, 2, 3), method = "bayesian", fit_job_id = "J1",
+                                  multiplate_group_id = c("gB", "gA", NA), stringsAsFactors = FALSE),
+               group = data.frame(multiplate_group_id = c("gA", "gB"), method = "bayesian", fit_job_id = "J1",
+                                  group_json = c('{"antigen":"A"}', '{"antigen":"B"}'), stringsAsFactors = FALSE))
+  expect_equal(sd_group_of_curve(rows, 1, "bayesian")$antigen, "B")
+  expect_equal(sd_group_of_curve(rows, 2, "bayesian")$antigen, "A")
+  expect_null(sd_group_of_curve(rows, 3, "bayesian"))      # no multiplate group known: no guess
 })
 
 test_that("the app keeps no list of settings of its own: the lists come from the published library", {
