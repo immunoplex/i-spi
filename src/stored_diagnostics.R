@@ -328,3 +328,13 @@ stored_diagnostics <- function(pool, project, study, experiment, snapshot = NULL
   list(status = st, text = sd_status_text(st), runs = runs, curve_status = cs,
        rows = if (with_rows && !is.null(runs$current)) sd_fetch_rows(pool, runs$current$run_id) else NULL)
 }
+
+# The key number of each pattern (pattern id -> the evidence field shown as "the key number"),
+# published with the card library.
+sd_fetch_pattern_keys <- function(pool, rule_version) {
+  r <- .calib_q(pool, sprintf("SELECT pattern_keys_json::text AS j FROM %s WHERE rule_version = $1", .tbl("calib_diag_rules")),
+                params = list(rule_version))
+  if (!nrow(r) || is.na(r$j[1])) return(character(0))
+  k <- tryCatch(jsonlite::fromJSON(r$j[1], simplifyVector = FALSE), error = function(e) NULL)
+  if (!length(k)) character(0) else vapply(k, function(x) as.character(x)[1], character(1))
+}
