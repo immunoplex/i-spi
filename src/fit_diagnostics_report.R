@@ -10,13 +10,11 @@
 # calib_param, calib_gate, calib_loo) but live in six tables nobody reads side by
 # side. This puts them in one document, then says what they imply.
 #
-# NEEDS fit_diagnostics_findings.R (the findings engine: fit_diag_fetch, fit_diag_build,
-# the thresholds, the finding map), sourced first. Split out of it in v1.12.4 with no change
-# to any expression; the findings engine moves to the curveRpatterns package, these text
-# builders stay in the app (design note, decision 19).
+# The findings and the pattern evaluation are calculated by the compute service (curveRpatterns) and
+# stored; these text builders stay in the app. NEEDS fit_diag_display.R (thresholds, pattern ids, finding
+# map), sourced first. The report object is built from the stored check by stored_report.R:
 #
-#   d   <- fit_diag_fetch(pool, project, study, experiment)   # fit_diagnostics_findings.R
-#   rep <- fit_diag_build(d, scope)                           # fit_diagnostics_findings.R
+#   rep <- sr_build(pool, scope)                              # stored_report.R
 #   fit_diag_report_text(rep)   # Markdown, written for an LLM to read
 #   fit_diag_report_json(rep)   # the same content, structured
 #   fit_diag_notice(rep)        # NULL, or list(severity, text) for the UI

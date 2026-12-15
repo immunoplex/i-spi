@@ -9,15 +9,12 @@
 # one line (never as "fine"); cards that were checked and not found are only a
 # collapsed count.
 #
-# Everything above the small Shiny module at the end is a pure function of the
-# report object that fit_diag_build() returns (the same object as the Fit
-# diagnostics report and the Diagnostics overview use), so it needs no Shiny
-# session and no database. Titles, "In brief" lines, first checks, evidence labels
+# The functions here draw the state that stored_strip.R builds from the stored check (ss_view); they need
+# no Shiny session and no database. Titles, "In brief" lines, first checks, evidence labels
 # and notes are read from the card YAML (pattern_cards()); nothing is retyped here.
-# Levels, colours and the long table come from diagnostics_overview.R (ov_long,
-# OV_LEVEL_*), the key numbers from pattern_engine.R / fit_diagnostics_findings.R.
+# Levels and colours come from diagnostics_overview.R (OV_LEVEL_*).
 #
-# Needs: fit_diagnostics_findings.R, fit_diagnostics_report.R, pattern_engine.R, diagnostics_overview.R.
+# Needs: fit_diag_display.R, fit_diagnostics_report.R, diagnostics_overview.R.
 # The YAML cards themselves are not help topics, so "Full card text" opens a window built
 # from the same YAML that the Fit diagnostics report prints (.fd_card_md); the references
 # link to help topics where a card names one that exists. The help topic generated from
@@ -42,81 +39,6 @@ CS_SHORT_LEVEL <- c(detected = "Detected", indicated = "Indicated",
 # "levels_affected = 2" -> "levels affected = 2"
 cs_pretty_key <- function(key) gsub("_", " ", key, fixed = TRUE)
 
-# ---- data: report, cache, per-curve view ----------------------------------------------
-# The report of an experiment, from the injected fetch and build (defaults: the Fit
-# diagnostics report's own). Never throws: list(ok, rep, error). fit_diag_fetch wraps
-# every table so that one missing table only makes the patterns that need it
-# "not assessed"; this wrapper catches whatever else goes wrong.
-cs_report <- function(pool, scope, fetch = fit_diag_fetch, build = fit_diag_build) {
-  tryCatch({
-    d <- fetch(pool, scope$project_id, scope$study, scope$experiment)
-    rep <- build(d, list(project_id = scope$project_id, study = scope$study, experiment = scope$experiment))
-    list(ok = TRUE, rep = rep, error = NULL)
-  }, error = function(e) list(ok = FALSE, rep = NULL, error = conditionMessage(e)))
-}
-
-# The cache key: one evaluation per experiment (all its plate fits at once), renewed
-# when the fits change (calib_dirty). Selecting another plate or method re-uses it.
-cs_key <- function(scope, dirty = 0) {
-  paste(.cs_or(scope$project_id, ""), .cs_or(scope$study, ""), .cs_or(scope$experiment, ""),
-        .cs_or(dirty, 0), sep = "|")
-}
-cs_cache <- function() new.env(parent = emptyenv())
-# builder() runs only when the key differs from the one stored; a failed result
-# (ok = FALSE) is not kept, so toggling the strip off and on tries again.
-cs_cache_get <- function(cache, key, builder) {
-  if (!is.null(cache$value) && identical(cache$key, key)) return(cache$value)
-  v <- builder()
-  if (isTRUE(v$ok)) { cache$key <- key; cache$value <- v } else { cache$key <- NULL; cache$value <- NULL }
-  v
-}
-
-# Evidence of a card for a curve as a named list: the curve row of the engine result
-# when the card fired on that curve, else the unit row.
-cs_evidence <- function(rep, unit, curve_id, p) {
-  ev <- rep$patterns$eval
-  x <- ev[ev$unit == unit & ev$pattern == p, , drop = FALSE]
-  cr <- x[!is.na(x$curve_id) & x$curve_id == curve_id & x$level %in% c("detected", "indicated"), , drop = FALSE]
-  r <- if (nrow(cr)) cr[1, , drop = FALSE] else x[is.na(x$curve_id), , drop = FALSE][1, , drop = FALSE]
-  if (!nrow(r) || is.na(r$evidence_json[1])) return(list())
-  e <- tryCatch(jsonlite::fromJSON(r$evidence_json[1], simplifyVector = FALSE), error = function(e) NULL)
-  if (is.null(e) || is.null(names(e))) list() else e
-}
-
-# The state of the cards for one plate fit. `rep` is a fit_diag_build() result.
-# Returns list(status, message, unit, cards, rule_version, rep):
-#   status  "ok"            cards is a data frame, one row per card (id, level, key, reason, needs,
-#                           evidence list-column), fired cards first
-#           "no_report"     rep is NULL or empty (nothing evaluated)
-#           "engine_failed" the pattern engine did not run (message gives the reason)
-#           "no_curve"      the report has no plate fit for this curve and method
-# `long` may be given (ov_long(rep)) to avoid rebuilding it for every plate.
-cs_view <- function(rep, curve_id, method, long = NULL, source_map = as.character) {
-  mk <- function(status, message = "", ...) {
-    out <- list(status = status, message = message, unit = NA_character_, cards = NULL,
-                rule_version = NA_character_, rep = rep)
-    for (k in names(list(...))) out[k] <- list(list(...)[[k]])
-    out
-  }
-  if (!is.list(rep) || !length(rep$units))
-    return(mk("no_report", "No stored fit of this experiment was found, so no pattern could be checked."))
-  if (!.fd_pat_ok(rep))
-    return(mk("engine_failed", paste0("The pattern engine did not run",
-      if (!is.null(rep$patterns$error)) paste0(" (", rep$patterns$error, ")"), ".")))
-  cid <- as.character(curve_id); meth <- as.character(method)
-  if (is.null(long)) long <- tryCatch(ov_long(rep, source_map), error = function(e) NULL)
-  if (is.null(long)) return(mk("no_report", "The pattern results could not be arranged for this experiment."))
-  x <- long[long$curve_id == cid & long$method == meth & long$col_id %in% PATTERN_IDS, , drop = FALSE]
-  if (!nrow(x)) return(mk("no_curve", "The pattern engine returned no result for this plate fit."))
-  x <- x[order(match(x$col_id, PATTERN_IDS)), , drop = FALSE]
-  unit <- x$unit[1]
-  cards <- data.frame(id = x$col_id, level = x$level, key = x$key, reason = x$reason, needs = x$needs,
-                      stringsAsFactors = FALSE)
-  cards$evidence <- lapply(cards$id, function(p) cs_evidence(rep, unit, cid, p))
-  ord <- order(match(cards$level, c("detected", "indicated", "not_assessed", "not_detected")), match(cards$id, PATTERN_IDS))
-  cards <- cards[ord, , drop = FALSE]; rownames(cards) <- NULL
-  mk("ok", unit = unit, cards = cards, rule_version = .cs_or(rep$patterns$rule_version, NA_character_))
-}
 
 # ---- card text (from the YAML) -----------------------------------------------------------
 # The evidence labels of a card: those of its mechanisms, in the order Shown, Supported,
@@ -261,8 +183,7 @@ cs_strip <- function(view, cards = NULL, ns = identity, help_note = NULL) {
       "No pattern was detected or indicated among the checks that could be run on this curve.",
       if (nrow(na)) " This is not a statement that the curve is free of problems: some checks could not be run."),
     cs_unassessed(na, cards_l),
-    cs_not_detected(nd, cards_l),
-    ov_missing_note(view$rep))
+    cs_not_detected(nd, cards_l))
 }
 .cs_card_of <- function(cards, id) if (!is.null(cards[[id]])) cards[[id]] else list(id = id, title = id)
 
@@ -323,71 +244,3 @@ cs_style <- function() htmltools::tags$style(htmltools::HTML("
 # =============================================================================
 cardStripUI <- function(id) shiny::uiOutput(shiny::NS(id, "strip"))
 
-#' @param scope       reactive -> list(study, experiment, project_id)
-#' @param curve_id    reactive -> the plate fit on screen (a curve id)
-#' @param method      reactive -> its method (frequentist or Bayesian)
-#' @param enabled     reactive -> TRUE when the strip is switched on
-#' @param calib_dirty reactive counter that changes when stored fits change
-#' @param fetch,build injectable for tests (default: the Fit diagnostics report's)
-#' @param cards       the parsed cards (pattern_cards()), or a function returning them
-#' @param help_id     help topic on how to read the strip (NULL for none)
-cardStripServer <- function(id, pool, scope, curve_id, method, enabled = function() TRUE,
-                            calib_dirty = function() 0, fetch = fit_diag_fetch, build = fit_diag_build,
-                            cards = function() tryCatch(pattern_cards(), error = function(e) NULL),
-                            help_id = "compute.standard_curve.card_strip") {
-  shiny::moduleServer(id, function(input, output, session) {
-    ns <- session$ns
-    cache <- cs_cache()
-    card_defs <- local({ v <- NULL; got <- FALSE; function() { if (!got) { v <<- if (is.function(cards)) cards() else cards; got <<- TRUE }; v } })
-
-    report <- shiny::reactive({
-      shiny::req(isTRUE(enabled()))
-      s <- scope()
-      shiny::req(s$study, s$experiment)
-      key <- cs_key(s, calib_dirty())
-      cs_cache_get(cache, key, function() {
-        res <- NULL
-        shiny::withProgress(message = "Checking pattern cards...", value = 0.4,
-          res <- cs_report(pool, s, fetch, build))
-        res
-      })
-    })
-    long <- shiny::reactive({
-      r <- report()
-      if (!isTRUE(r$ok)) return(NULL)
-      tryCatch(ov_long(r$rep), error = function(e) NULL)
-    })
-    view <- shiny::reactive({
-      r <- report()
-      cid <- curve_id(); m <- method()
-      shiny::req(cid, m)
-      if (!isTRUE(r$ok))
-        return(list(status = "no_report", message = paste0("The pattern cards could not be checked",
-                    if (!is.null(r$error)) paste0(" (", r$error, ")"), "."), rep = NULL))
-      cs_view(r$rep, .fd_id(cid), m, long = long())
-    })
-
-    output$strip <- shiny::renderUI({
-      if (!isTRUE(enabled())) return(NULL)
-      cs_strip(view(), card_defs(), ns,
-               help_note = if (!is.null(help_id)) tryCatch(help_icon(help_id, ns), error = function(e) NULL))
-    })
-
-    shiny::observeEvent(input$full_card, {
-      p <- input$full_card$id
-      cd <- card_defs()[[p]]
-      if (is.null(cd)) return()
-      tryCatch(shiny::showModal(shiny::modalDialog(title = sprintf("%s. %s", cd$id, cd$title),
-        cs_full_card(cd, ns), easyClose = TRUE, size = "l", footer = shiny::modalButton("Close"))),
-        error = function(e) NULL)
-    })
-    shiny::observeEvent(input$help_show, {
-      hid <- input$help_show
-      body <- help_modal_body(hid, ns)
-      if (is.null(body)) return()
-      shiny::showModal(shiny::modalDialog(title = help_modal_title(hid), body,
-        easyClose = TRUE, size = "l", footer = shiny::modalButton("Close")))
-    })
-    list(view = view)
-  })
-}

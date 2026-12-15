@@ -46,7 +46,6 @@ CARD_TOP_KEYS <- c("id", "title", "end", "guide_section", "summary", "first_chec
 card_files <- list.files(CARD_DIR, pattern = "^[PL][0-9]+[.]yaml$", full.names = TRUE)
 cards <- lapply(card_files, yaml::read_yaml)
 names(cards) <- sub("[.]yaml$", "", basename(card_files))
-fd_source <- paste(readLines("fit_diagnostics_findings.R", warn = FALSE, encoding = "UTF-8"), collapse = "\n")
 
 test_that("help/patterns holds only .yaml files and every file parses", {
   expect_equal(sort(setdiff(list.files(CARD_DIR), "finding_map.yaml")), sort(basename(card_files)))
@@ -136,13 +135,7 @@ test_that("detector: fn follows detect_<id>, assess and needs are in the allowed
   expect_identical(cards$P7$detector$assess, "manual")
 })
 
-test_that("every existing_findings id appears in fit_diagnostics_findings.R", {
-  for (id in names(cards)) {
-    for (f in unlist(cards[[id]]$detector$existing_findings))
-      expect_true(grepl(sprintf("\"%s\"", f), fd_source, fixed = TRUE),
-                  info = sprintf("%s: finding '%s' not in fit_diagnostics_findings.R", id, f))
-  }
-})
+fd_source <- paste(readLines("fit_diag_display.R", warn = FALSE, encoding = "UTF-8"), collapse = "\n")
 
 test_that("thresholds that point at FD_THRESH / FD_WEAK_THRESH name a key that exists", {
   for (id in names(cards)) {

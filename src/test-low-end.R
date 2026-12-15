@@ -7,7 +7,8 @@ library(testthat)
 suppressMessages(library(plotly))
 if (!exists(".sc_low_end_caption")) .le_src("std_curve_view_module.R")
 if (!exists(".low_end_from_rows")) .le_src("calib_data_access.R")
-if (!exists("fit_diag_build")) { .le_src("fit_diagnostics_findings.R"); .le_src("fit_diagnostics_report.R") }
+if (!exists("FD_SETTINGS")) .le_src("fit_diag_display.R")
+if (!exists("fit_diag_report_text")) .le_src("fit_diagnostics_report.R")
 
 rows <- function(handling = "flag", dil = c(1e5, 3e5), side = c("high", "low"), masked = FALSE, na = NA_character_) {
   data.frame(handling = handling, dilution = dil, side = side, z = c(6.5, -5.1)[seq_along(dil)],
@@ -61,18 +62,4 @@ test_that("flagged standard rows are matched by dilution and get a hover sentenc
   expect_length(.sc_low_end_rows(sp[0, ], .low_end_from_rows(rows()))$flagged, 0L)
   sp2 <- data.frame(well = "A1", dilution = 1e5 * (1 + 1e-12))
   expect_true(.sc_low_end_rows(sp2, .low_end_from_rows(rows()))$flagged)
-})
-
-test_that("the run params record is parsed for the report", {
-  j <- list(noise_model = "constant",
-            low_end = list(handling = "flag", low_end_sd = 4, low_end_min_sd = 0.03, low_end_levels = 3,
-                           low_end_min_plates = 6, rule_version = "1", n_curves = 10, n_assessed = 9,
-                           flags = data.frame(curve_id = c(2, 5), dilution = 1e5, rank_dilute = 1L,
-                                              side = c("high", "low"), z = c(6, -5), deviation = c(0.4, -0.3),
-                                              method = "cross_plate", masked = FALSE, guard = "none"),
-                           not_assessed = data.frame(curve_id = 9, reason = "no examined level")))
-  m <- .fd_run_meta(as.character(jsonlite::toJSON(j, auto_unbox = TRUE)))
-  expect_identical(m$low_end$handling, "flag"); expect_equal(nrow(m$low_end$flags), 2L)
-  expect_identical(m$low_end$flags$curve_id, c("2", "5")); expect_identical(m$low_end$not_assessed$reason, "no examined level")
-  expect_null(.fd_run_meta("{\"noise_model\":\"constant\"}")$low_end)
 })

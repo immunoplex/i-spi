@@ -7,10 +7,10 @@
 .sp_find <- function(f) { cand <- c(f, file.path("src", f), file.path("../../", f), file.path("../../../src", f))
   h <- cand[file.exists(cand)][1]; if (is.na(h)) stop("cannot find ", f); h }
 library(testthat)
-for (f in c("compute_queue_view.R", "stored_diagnostics.R", "fit_diagnostics_findings.R", "fit_diagnostics_report.R",
-            "pattern_engine.R", "stored_postfit.R")) {
-  chk <- c(compute_queue_view.R = "queue_position", stored_diagnostics.R = "sd_status", fit_diagnostics_findings.R = "FD_PATTERN_KEYS",
-           fit_diagnostics_report.R = ".fd_key_evidence", pattern_engine.R = "PATTERN_IDS", stored_postfit.R = "spf_notice")[[f]]
+for (f in c("compute_queue_view.R", "stored_diagnostics.R", "fit_diag_display.R", "fit_diagnostics_report.R",
+            "stored_postfit.R")) {
+  chk <- c(compute_queue_view.R = "queue_position", stored_diagnostics.R = "sd_status", fit_diag_display.R = "FD_PATTERN_KEYS",
+           fit_diagnostics_report.R = ".fd_key_evidence", stored_postfit.R = "spf_notice")[[f]]
   if (!exists(chk)) source(.sp_find(f))
 }
 
