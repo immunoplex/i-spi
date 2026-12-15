@@ -451,6 +451,7 @@ stdCurveCalcServer <- function(id, pool, api = function() compute_api_client(), 
     job_detail     <- shiny::reactiveVal(NULL)  # last full JobStatus from the API
     job_checked_at <- shiny::reactiveVal(NULL)  # when we last polled (for display)
     fit_checked_job <- NULL   # job whose finished fits we already screened (plain var: not a trigger)
+    postfit <- shiny::reactiveVal(NULL)   # a finished fit job whose stored check we are waiting for
     queue_pos      <- shiny::reactiveVal(NULL)  # list(pos,total) while queued
     job_batch      <- shiny::reactiveVal(NULL)  # data.frame(curve_id, ...) we submitted (diag)
     job_api        <- shiny::reactiveVal(NULL)  # client THIS job was submitted/resumed through
@@ -577,29 +578,50 @@ stdCurveCalcServer <- function(id, pool, api = function() compute_api_client(), 
           if (length(batch_cids))
             tryCatch(clear_recalc_flags(pool, batch_cids), error = function(e) NULL)
 
-          # Screen the fresh fits once and say so if they look unreliable (sampler
-          # trouble, wrong response scale, a plate dragging a pooled fit...). The
-          # full evidence is Data > Results > Fit diagnostics. Never blocks the poll.
+          # The compute service now checks the fresh fits (a patterns job, low priority) and stores the
+          # result. Wait for it below (postfit_watch) and say so if the fits look unreliable. The full
+          # evidence is Data > Results > Fit diagnostics. Never blocks the poll.
           if (!identical(fit_checked_job, jid)) {
             fit_checked_job <<- jid
             tryCatch({
-              s  <- cur()
-              rp <- fit_diag_build(fit_diag_fetch(pool, s$project_id, s$study, s$experiment),
-                                   list(project_id = s$project_id, study = s$study, experiment = s$experiment),
-                                   patterns = pattern_cards_enabled())
-              nt <- fit_diag_notice(rp, jid)
-              if (!is.null(nt))
-                shiny::showNotification(duration = NULL,
-                  type = if (identical(nt$severity, "error")) "error" else "warning",
-                  shiny::tagList(shiny::strong("Fit diagnostics: check these fits"),
-                    shiny::tags$ul(lapply(nt$text, shiny::tags$li)),
-                    shiny::tags$small("Details: Data > Results > Fit diagnostics.")))
+              ids <- if (length(batch_cids)) batch_cids else suppressWarnings(as.integer(unlist(st$curve_ids)))
+              if (exists("spf_step", mode = "function") && length(ids))
+                postfit(list(job_id = jid, curve_ids = as.numeric(ids), idle = 0L, looks = 0L))
             }, error = function(e) message("[fit-diag] post-job check skipped: ", conditionMessage(e)))
           }
         }
       }
       invisible()
     }
+
+    # Wait for the stored check of a finished fit job and show its notice (stored_postfit.R). Looks every
+    # 15 s while the patterns job is queued or running; gives up quietly after ~40 min, and says so if no
+    # patterns job exists for the fits (automatic checking off) so the user can recompute on Fit diagnostics.
+    shiny::observe({
+      pf <- postfit(); if (is.null(pf)) return()
+      shiny::invalidateLater(15000, session)
+      tryCatch({
+        s <- shiny::isolate(cur())
+        snap <- tryCatch(queue_snapshot(job_api()), error = function(e) NULL)
+        sd <- stored_diagnostics(pool, s$project_id, s$study, s$experiment, snapshot = snap,
+                                 curve_ids = pf$curve_ids, with_rows = FALSE)
+        stp <- spf_step(sd, pf$idle)
+        pf$looks <- pf$looks + 1L; pf$idle <- stp$idle
+        if (identical(stp$state, "ready")) {
+          postfit(NULL)
+          nt <- spf_notice(sd_fetch_rows(pool, sd$runs$current$run_id, curve_ids = pf$curve_ids))
+          if (!is.null(nt))
+            shiny::showNotification(duration = NULL, type = if (identical(nt$severity, "error")) "error" else "warning",
+              shiny::tagList(shiny::strong("Fit diagnostics: check these fits"),
+                shiny::tags$ul(lapply(nt$text, shiny::tags$li)),
+                shiny::tags$small("Details: Data > Results > Fit diagnostics.")))
+        } else if (identical(stp$state, "gave_up")) {
+          postfit(NULL)
+          shiny::showNotification(duration = 12, type = "message",
+            "The fits finished, but no check of them is queued. Open Data > Results > Fit diagnostics and recompute to see the check.")
+        } else if (pf$looks >= 160L) postfit(NULL) else postfit(pf)
+      }, error = function(e) { message("[fit-diag] post-job check skipped: ", conditionMessage(e)); postfit(NULL) })
+    })
 
     # TEMPORARY: gather the submit/queue diagnostics for the status box. Depends
     # on the poll stamp + detail so it refreshes every tick and on "Check now".

@@ -1222,6 +1222,7 @@ server <- function(input, output, session) {
       # source("std_curve_module.R",   local = TRUE)
       source("posterior_display.R", local = TRUE)      # Explore fits: prior-based (posterior) layers + rail (pure functions)
       source("std_curve_view_module.R", local = TRUE)
+      source("stored_postfit.R", local = TRUE)         # the notice after a fit job, waited for and read from the stored check
       source("std_curve_calc_module.R", local = TRUE)
       source("precision_weight_panel.R", local = TRUE)      # Summary-tab figure (ported from std-curver)
       source("weights_data_check.R", local = TRUE)          # Precision Weights: "Check the data" step (additive model)
@@ -1247,6 +1248,7 @@ server <- function(input, output, session) {
       source("card_strip.R", local = TRUE)             # Explore fits: pattern card strip under the plot (pure functions + small module; needs the two files above)
       source("stored_strip.R", local = TRUE)           # ... and the same strip read from the stored check (needs stored_diagnostics.R)
       source("stored_overview.R", local = TRUE)        # ... and the Compare fits overview read from the stored check (needs diagnostics_overview.R, stored_strip.R)
+      source("stored_report.R", local = TRUE)          # ... and the Fit diagnostics report object built from the stored check (feeds fit_diagnostics_report.R)
       source("data_tab_module.R",    local = TRUE)
       source("delete_study_components_ui.R", local = TRUE)
       source("delete_study_components.R",    local = TRUE)
