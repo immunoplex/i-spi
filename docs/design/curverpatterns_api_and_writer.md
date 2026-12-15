@@ -1,6 +1,6 @@
 # curveRpatterns: the public functions and the writer of stored results — design note
 
-Status: **decided** (section 2: every decision is made, none is open). Nothing is built. It follows
+Status: **decided and built** (section 2: every decision was made; section 13 records what was built, what changed on the way, and the state on 2026-12-15). Sections 1 to 12 are the design as decided; where the build differs, section 13 says so. It follows
 [`pattern_characterisation_worker.md`](pattern_characterisation_worker.md) (sections 2, 5 and 6, which settled
 *what* is stored and *when*) and [`curverpatterns_v0.1.0_plan.md`](curverpatterns_v0.1.0_plan.md) (which built
 the package up to 0.1.0). This note says *what the package exports*, *how a run is written* and, above all,
@@ -32,7 +32,7 @@ of the package begins, commits or rolls back a transaction.
 | The contract today | `calib_contract.R` does not state the basis: it mentions `curve_id` once, in an example. 18 of the 46 tables carry `curve_id`; 8 declare a foreign key to `curve_lookup`; 9 carry `curve_id` with **no foreign key found** in the snapshot (`calib_param`, `calib_loo`, `calib_gate`, `calib_hyperparam`, `calib_draws`, `calib_fit_diag`, `calib_standards`, `calib_blanks`, `calib_recalc_flag`; not checked whether that is deliberate). **No test guards the basis** |
 | Fingerprints | `fits_fingerprint(stamps)`, `settings_fingerprint(settings)`, `pattern_rules_fingerprint()` and `pattern_input_hash()` exist and take plain data. **No code produces the `stamps` frame** |
 | Change stamps in the schema | `calib_fit`, `calib_standards` and `calib_samples` carry `created_at` and `job_id`; `calib_settings` carries `updated_at`; settings are a cascade of rows (project, study, experiment, feature, antigen) |
-| Worker and app | the worker pins `curveRpatterns` 0.1.0 and does not call it; the app keeps its own copy of the engine and shows the cards only when switched on |
+| Worker and app | the worker pins `curveRpatterns` 0.1.0 and does not call it; the app keeps its own copy of the engine and shows the cards only when switched on. **(Design-time state; superseded, see section 13.)** |
 
 ## 2. Decisions (all made)
 
@@ -59,7 +59,7 @@ of the package begins, commits or rolls back a transaction.
 | A4 | The fits stamp | Per table (`calib_fit`, `calib_standards`, `calib_samples`): **row count, `max(created_at)` and the number of distinct `job_id`**, for the experiment's curves | A refit inserts rows with a new `created_at` and `job_id`; removing rows changes the count (Hypothesis: a refit never rewrites rows in place) |
 | A5 | The settings fingerprint | The **resolved settings only** (feature, antigen, parameter, value) | Who set a value and when stay in the detail but do not change staleness |
 | A6 | Concurrent runs for one experiment | **`fit_diag_lock()`**, a transaction-level advisory lock on a hash of project, study and experiment, **plus** the partial unique index on `is_current` | The package defines the key once; the worker calls it after it begins its transaction |
-| A7 | A failed evaluation | **A `calib_diag_run` row** with `status = 'failed'`, the error, `is_current = false`; **the previous current run stays current** | `fit_diag_record_failure()` writes it in a second short transaction. A fetch that returns no fits is a failure, not "no findings" |
+| A7 | A failed evaluation | **A `calib_diag_run` row** with `status = 'failed'`, the error, `is_current = false`; **the previous current run stays current** | `fit_diag_record_failure()` writes it in a second short transaction. A fetch that returns no fits is a failure, not "no findings" **(Changed in the build: an experiment with no fits is skipped, no run header is written and the job still completes; see section 13.)** |
 | A8 | `evidence_label` of a pattern row | **The card's evidence labels on every pattern row**, in the standard order | Equals `calib_diag_card.evidence_labels` for that rule version |
 | A9 | Publishing the card library | **Idempotent: `fit_diag_publish_rules()` inserts the rows of the installed `rule_version` if absent; if rows exist but their content hash differs, it stops with an error** | A card or threshold edit must come with a new rule version |
 | A10 | How the app judges a run stale | **The run stores plain stamps and the app compares them**, with no package in the app (decision 19 stands) | The app calls a run stale when a stamp differs (A12) or its `rule_version` is not the latest published. Looser than the hash |
@@ -178,7 +178,7 @@ schema help and the settings tables are the exemptions this release declares, ea
 | `curveRcore` | **First:** release **0.16.0**, marked as a contract change (B7): the basis statement, the grain declaration and its test, the reshaped diagnostics tables and the four stamp columns in the snapshot, the generated migration for production (the old tables are empty, so dropping and recreating them loses no data; the script says so), schema 0.10.0. The move of the older schema help notes shifts to 0.17.0 |
 | `curveRpatterns` | 0.2.0 (section 10); `DESCRIPTION` requires `curveRcore (>= 0.16.0)` |
 | `i-spi-compute` | the pin moves to curveRcore 0.16.0 and curveRpatterns 0.2.0 (the pull request that pinned 0.1.0 is the model); then the `patterns` job type: the API and client accept it, a worker script runs the sequence of section 4 (design note, section 6), the second queue key. A fit job enqueues one patterns job per experiment it touched |
-| I-SPI | the app reads the stored rows **per curve** (strip and overview are per plate and curve already), runs its own stamp query for A10, shows the warning, keeps its own copy of the engine until the stored rows are relied on; the recompute button |
+| I-SPI | the app reads the stored rows **per curve** (strip and overview are per plate and curve already), runs its own stamp query for A10, shows the warning, the recompute button. **Changed by the owner on 2026-12-15 (ONE PATH): the app does not keep its own copy of the engine; it computes nothing and reads stored rows only (section 13).** |
 | The deployment repository | After the worker image is rolled; not part of this work |
 
 ## 9. Tests and how the build is checked
@@ -223,7 +223,7 @@ Each row is one pull request in the repository named.
 | 4 | `curveRpatterns` | `fit_diag_lock`, `fit_diag_current_run`, `fit_diag_publish_rules`, `fit_diag_insert_run`, `fit_diag_promote_run`, `fit_diag_prune`, `fit_diag_record_failure`, the sequence test, the `schema_uses()` additions | Section 9, rows 3 to 7 |
 | 5 | `curveRpatterns` | Release 0.2.0: `NEWS.md`, the tag, the release | As for 0.1.0 |
 | 6 | `i-spi-compute` | The pin to curveRcore 0.16.0 and curveRpatterns 0.2.0; then the `patterns` job type and its tests | The schema check; the image build |
-| 7 | I-SPI | The app reads the stored rows and judges staleness (A10) | Its own tests; not part of this note |
+| 7 | I-SPI | The app reads the stored rows and judges staleness (A10). **Done: pull requests 184 to 190 (section 13)** | Its own tests; a live read-only build on 17 stored experiments |
 | Later | `curveRpatterns` | The 11 unit-level detectors become per-curve rules, one release each, with the owner's review of the card (B4) | The card's tests and the equivalence check |
 
 ## 12. Not in this release
@@ -232,3 +232,32 @@ The `patterns` job type and the second queue key (compute), the app reading stor
 the queue summary, the guide and the Quarto book (they take a later minor version, A3), the move of the older
 schema help notes (`curveRcore` 0.17.0, decision 38), per-curve rules for the 11 unit-level detectors, foreign keys on
 the nine tables that have none, and anything that changes a card's text.
+
+## 13. What was built, and what changed on the way (state 2026-12-15)
+
+**Released.** `curveRpatterns` 0.2.0 to 0.5.0; `curveRcore` 0.17.1 (schema 0.11.1); `i-spi-compute` 1.9.0 to 1.11.0 (1.11.0 pins `curveRpatterns` 0.5.0); the current card library is rule version `cards-1.1`. The six `calib_diag_*` tables, the card library and the topics are live in production. The compute worker writes the stored results (the `patterns` job on the low-priority queue; `AUTO_PATTERNS_AFTER_FIT` is on in all four tiers). Projects 17, 50, 75, 100 and 105 are all current on `cards-1.1`.
+
+| Item | Design said | Built (Shown) |
+|---|---|---|
+| Experiments with no fits (A7, step 6) | A fetch with no fits is a failure | **Option B (owner):** no placeholder row; the experiment is skipped, the job still completes; the reader says `no_fit` from `curve_lookup` and `calib_fit`. A failed fit leaves no `calib_fit` row, so it also reads `no_fit` |
+| Unit-level results | Eleven detectors give a unit result only | Stored **once per fit group** in `calib_diag_group.group_json$patterns` (level, reason, needs_missing, assess, evidence). The only reviewed exception to the basis rule, keyed by `multiplate_group_id`, `method`, `fit_job_id`. Each curve carries only its own verdict (owner: **group banner**) |
+| Settings in the stored run | Resolved settings only (A5) | Two lists in `calib_diag_rules.thresholds_json`: `settings$evaluation` (5 names) and `settings$fit` (23 names). Rule version `cards-1.1` |
+| App and the engine (section 8) | The app keeps a copy of the engine until the stored rows are relied on | **Removed.** The app computes nothing; `pattern_engine.R` and `fit_diagnostics_findings.R` are deleted. The strip, overview, fit-diagnostics report and downloads, post-fit notice and the status line are rebuilt from stored rows |
+| Recompute | A button | A forced `patterns` job (trigger `recompute`) sent through the compute API; the queue and its status are shown. Settings and mask saves show **STALE** and ask the user to confirm before a job is sent; there is no auto-queue after those saves. A fit's own patterns job is automatic |
+| Card text and finding map | Not settled in sections 1 to 12 (the app read YAML copies) | **Read from the stored library** (I-SPI pull request 191): the cards from `calib_diag_card.card_json` and the finding map from `calib_diag_rules.finding_map_json` of the run's rule version, cached per rule version; a failed read is not cached. The YAML copies, the generator and their tests are deleted. The stored JSON equalled the YAML for all 19 cards and the 38 findings (order-insensitive compare). The Help notes of the cards are **not files either** (owner, 2026-12-15; see the next row) |
+| Help notes of the cards (`patterns.<id>`, `patterns.index`) | Not settled | **Read when opened, no file copy and no file fallback** (the app needs the database for everything else): `help_entry_for_id()` asks a reader set in `app.R`, which reads `calib_diag_topic` for the latest published rule version, caches per rule version (the latest version is re-read every ten minutes), and shows no note when the read fails. The note's see-also links and references come from the stored card. The link to a note is drawn without a read. `help/pattern_notes` is deleted; the weak-standard literature notes stay as files; `docs/patterns.md` is a repository document and is unchanged |
+| Backfill | A job for old experiments | None needed: an experiment reads "Not checked yet" until its fit is rerun or the user confirms a recompute |
+
+**Reader facts the next person should know (Shown).**
+
+- `jsonb` does not keep key order: table columns, the sampler list and evidence keys come back sorted by length and name. The reader restores the order from fixed column lists.
+- Named vectors serialise as arrays, so `settings` and `gate_counts` lose their names in `group_json`; the names are recovered from `setting_prov`. A small package fix could store them with names.
+- Per-plate table slices are cut by plate **name**, so two curves that share a plate name each carry all rows of that name; the reader takes each plate name's slice from its first curve.
+- A fit job holds many fit groups. A curve's group is found through its `multiplate_group_id` from `curve_lookup`, not the first group of the job. (A bug of this kind was in the first reader and fixed before release.)
+- Rows with basis `fit group` or `experiment` are copies of the unit-level result onto each curve; the reader folds them back to one per unit.
+- The writer does not keep the engine's order of findings; the reader sorts by severity then name.
+- A published library under one `rule_version` never changes; `engine_version` is left out of the comparison.
+
+**Checks.** A live read-only parity check of the stored rows against the old live engine on 15 experiments (161,280 cells): 99.2 % the same level; the rest were the unit result spread over curves with no curve-level row, which is the group-banner decision. A live read-only report rebuild on all 17 stored experiments built the text, JSON and notice without error. **Not yet run:** in-browser rendering of the stored screens and the card text read from the library, a real fit finishing for the post-fit notice, and whether a mask save moves the stale stamp.
+
+**Still open.** The rule version of a Help note is the latest published one, not the version of the run on screen (they differ only while a new version is being rolled out); `patterns.index` is stored but no screen links to it. The cards gate (`pattern_cards_enabled()`) is kept, default off. The 11 unit-level detectors becoming per-curve rules, foreign keys on the nine tables that have none, and the `param_data_type` constraint differences are as in section 12 and unchanged.
