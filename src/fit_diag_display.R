@@ -4,11 +4,9 @@
 # The fit diagnostics are calculated by the compute service (curveRpatterns) and stored; the app only
 # reads and shows them. This file holds the small, pure pieces of the old in-app engine that display code
 # still needs: the pattern ids and thresholds the report prints, the weak-standard summary over the stored
-# standard-strength tables, the key-number list, the report format version, the card and finding-card
-# files, and a few helpers. Nothing here reads a database or fits anything.
+# standard-strength tables, the key-number list, the report format version and a few helpers. Nothing here reads a database or fits anything.
 #
-# The card YAML files (help/patterns) are still read here (pattern_cards(), finding_card_map()) for the card
-# text and the help topics; the stored card library (calib_diag_card) carries the same text.
+# The card text and the finding map are not here: they are read from the stored card library (stored_cards.R).
 # =============================================================================
 
 .fd_or <- function(a, b) if (is.null(a) || !length(a) || all(is.na(a))) b else a
@@ -38,7 +36,7 @@ FD_PATTERN_KEYS <- c(P1 = "plate_headroom_x", P2 = "plate_headroom_x", P3 = "pla
 
 # ---- patterns, cards and short messages ----------------------------------------
 # The three-layer report and the notice read the stored pattern results (calib_diag_*);
-# pattern_summary, finding_card_map and pattern_cards below only format and describe them.
+# pattern_summary below only formats them.
 FD_REPORT_VERSION <- "fit-diagnostics-report/3.0"
 
 # Settings that change what a fit means (and so whether two fits are comparable).
@@ -181,55 +179,6 @@ PATTERN_THRESH <- list(
                            status = "accepted by owner (guide value)")
 )
 
-# Folder of the pattern cards (src/help/patterns), found from the working directory.
-.pe_card_dir <- function(dir = NULL) {
-  if (!is.null(dir)) return(dir)
-  cand <- c("help/patterns", "src/help/patterns", "../help/patterns", "../src/help/patterns")
-  hit <- cand[dir.exists(cand)][1]
-  if (is.na(hit)) stop("pattern_cards(): cannot find help/patterns (run from src/ or pass dir)")
-  hit
-}
-
-# pattern_cards(dir): reads and validates the 19 cards. Returns a named list
-# (P1..P9, L1..L10) of the parsed YAML. Stops when a file is missing, an id does
-# not match its file, a detector function does not exist, or an assess value is
-# not one of auto / partial / manual.
-pattern_cards <- function(dir = NULL) {
-  dir <- .pe_card_dir(dir)
-  if (!requireNamespace("yaml", quietly = TRUE)) stop("pattern_cards() needs the yaml package")
-  cards <- lapply(PATTERN_IDS, function(id) {
-    f <- file.path(dir, paste0(id, ".yaml"))
-    if (!file.exists(f)) stop(sprintf("pattern card %s is missing (%s)", id, f))
-    x <- yaml::read_yaml(f)
-    if (!identical(x$id, id)) stop(sprintf("card file %s holds id '%s'", id, x$id))
-    for (k in c("title", "end", "detector"))
-      if (is.null(x[[k]])) stop(sprintf("card %s has no '%s'", id, k))
-    if (!x$detector$assess %in% c("auto", "partial", "manual"))
-      stop(sprintf("card %s: assess '%s' is not auto, partial or manual", id, x$detector$assess))
-    if (!identical(x$detector$fn, paste0("detect_", id)))
-      stop(sprintf("card %s: detector.fn is '%s'", id, x$detector$fn))
-    x
-  })
-  stats::setNames(cards, PATTERN_IDS)
-}
-
-# =============================================================================
-# FINDING -> CARD MAP
-# =============================================================================
-# finding_card_map(file): src/help/patterns/finding_map.yaml as a data frame, one row per finding id: finding, cards (list column: card ids, empty when the finding belongs to no
-# card), reason (why there is no card, or a note), short_message (at most 120 characters, for the shorter
-# report).
-finding_card_map <- function(file = NULL) {
-  if (is.null(file)) file <- file.path(.pe_card_dir(), "finding_map.yaml")
-  if (!requireNamespace("yaml", quietly = TRUE)) stop("finding_card_map() needs the yaml package")
-  x <- yaml::read_yaml(file)$findings
-  data.frame(finding = vapply(x, function(f) f$id, character(1)),
-             cards = I(lapply(x, function(f) as.character(unlist(f$cards)))),
-             reason = vapply(x, function(f) as.character(.fd_or(f$reason, "")), character(1)),
-             short_message = vapply(x, function(f) f$short_message, character(1)),
-             stringsAsFactors = FALSE)
-}
-
 # pattern_summary(df): for the report. Returns a list:
 #   by_pattern  one row per pattern: units detected / indicated / not_detected / not_assessed, and the
 #               number of curves detected and indicated (curve rows)
@@ -267,18 +216,6 @@ pattern_summary <- function(df) {
   att <- if (length(tot)) sprintf("%d pattern%s need%s attention: %s. Open Fit diagnostics.", length(tot), if (length(tot) == 1L) "" else "s",
                                   if (length(tot) == 1L) "s" else "", paste(sprintf("%s x %d", names(tot), tot), collapse = ", ")) else ""
   list(by_pattern = bp, by_unit = bu, attention = att)
-}
-
-.fd_cache <- new.env(parent = emptyenv())
-
-# Finding id -> cards and short message (help/patterns/finding_map.yaml); NULL when
-# the engine is not loaded. A successful read is kept for the session.
-.fd_card_map <- function() {
-  if (!is.null(.fd_cache$map)) return(.fd_cache$map)
-  if (!exists("finding_card_map", mode = "function")) return(NULL)
-  m <- tryCatch(finding_card_map(), error = function(e) NULL)
-  if (!is.null(m)) .fd_cache$map <- m
-  m
 }
 
 fit_diag_severity <- function(rep) {

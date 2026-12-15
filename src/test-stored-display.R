@@ -6,18 +6,26 @@
 library(testthat)
 .sdp_find <- function(f) { cand <- c(f, file.path("src", f)); h <- cand[file.exists(cand)][1]; if (is.na(h)) stop("cannot find ", f); h }
 library(shiny); suppressMessages(library(plotly))
-for (f in c("compute_queue_view.R", "stored_diagnostics.R", "fit_diag_display.R", "fit_diagnostics_report.R", "help_utils.R",
+for (f in c("compute_queue_view.R", "stored_diagnostics.R", "fit_diag_display.R", "stored_cards.R", "fit_diagnostics_report.R", "help_utils.R",
             "diagnostics_overview.R", "card_strip.R", "stored_strip.R", "stored_overview.R", "plate_gating_module.R", "std_curve_compare_module.R")) {
-  chk <- c(compute_queue_view.R = "queue_position", stored_diagnostics.R = "sd_status", fit_diag_display.R = "FD_PATTERN_KEYS",
+  chk <- c(compute_queue_view.R = "queue_position", stored_diagnostics.R = "sd_status", fit_diag_display.R = "FD_PATTERN_KEYS", stored_cards.R = "sc_cards_parse",
            fit_diagnostics_report.R = ".fd_key_evidence", help_utils.R = "load_help_merged", diagnostics_overview.R = "ov_columns",
            card_strip.R = "cs_strip", stored_strip.R = "ss_view", stored_overview.R = "ov_long_stored",
            plate_gating_module.R = "plateGatingServer", std_curve_compare_module.R = "stdCurveCompareServer")[[f]]
   if (!exists(chk)) source(.sdp_find(f))
 }
+
+# the stored card library as a fixture: the 19 cards as card_json rows (src/testdata/pattern_cards.json)
+.test_card_frame <- function() {
+  x <- jsonlite::fromJSON(.sdp_find("testdata/pattern_cards.json"), simplifyVector = FALSE)
+  data.frame(card_id = vapply(x, function(c) c$id, character(1)),
+             card_json = vapply(x, function(c) as.character(jsonlite::toJSON(c, auto_unbox = TRUE, null = "null")), character(1)),
+             stringsAsFactors = FALSE)
+}
 html <- function(x) paste(as.character(x), collapse = "\n")
 txt  <- function(x) gsub("\\s+", " ", gsub("<[^>]+>", " ", html(x)))
 cells <- function(h) regmatches(h, gregexpr('<td class="ov-cell[^>]*>', h))[[1]]
-CARDS <- pattern_cards()
+CARDS <- sc_cards_parse(.test_card_frame())
 KEYS <- c(P4 = "n_above", P5 = "levels_affected", L2 = "levels_affected")
 METH <- "bayesian"
 

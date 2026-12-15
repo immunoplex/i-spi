@@ -93,11 +93,15 @@ ss_group_banner <- function(patterns, cards = NULL) {
 cardStripStoredServer <- function(id, pool, scope, curve_id, method, enabled = function() TRUE,
                                   calib_dirty = function() 0, read_status = stored_diagnostics,
                                   read_rows = sd_fetch_rows, read_keys = sd_fetch_pattern_keys,
-                                  cards = function() tryCatch(pattern_cards(), error = function(e) NULL),
+                                  cards = NULL, read_cards = sc_cards,
                                   help_id = "compute.standard_curve.card_strip") {
   shiny::moduleServer(id, function(input, output, session) {
     ns <- session$ns
-    card_defs <- local({ v <- NULL; got <- FALSE; function() { if (!got) { v <<- if (is.function(cards)) cards() else cards; got <<- TRUE }; v } })
+    # the card text of the run's rule version (the stored library); `cards` overrides it
+    card_defs <- function(rv = NULL) {
+      if (!is.null(cards)) return(if (is.function(cards)) cards() else cards)
+      if (is.null(rv)) NULL else tryCatch(read_cards(pool, rv), error = function(e) NULL)
+    }
 
     # The state of the experiment's stored check: once per experiment and fit state, so choosing
     # another plate or method does not read it again.
@@ -123,7 +127,7 @@ cardStripStoredServer <- function(id, pool, scope, curve_id, method, enabled = f
     output$strip <- shiny::renderUI({
       if (!isTRUE(enabled())) return(NULL)
       v <- view()
-      defs <- card_defs()
+      defs <- card_defs(stat()$sd$runs$current$rule_version)
       note <- if (!is.null(v$stored) && !identical(v$stored$severity, "ok") && identical(v$status, "ok"))
         htmltools::tags$div(class = "cs-note text-muted", htmltools::tags$strong(v$stored$headline), ". ", v$stored$detail)
       htmltools::tagList(
@@ -133,7 +137,7 @@ cardStripStoredServer <- function(id, pool, scope, curve_id, method, enabled = f
 
     shiny::observeEvent(input$full_card, {
       p <- input$full_card$id
-      cd <- card_defs()[[p]]
+      cd <- card_defs(stat()$sd$runs$current$rule_version)[[p]]
       if (is.null(cd)) return()
       tryCatch(shiny::showModal(shiny::modalDialog(title = sprintf("%s. %s", cd$id, cd$title),
         cs_full_card(cd, ns), easyClose = TRUE, size = "l", footer = shiny::modalButton("Close"))),

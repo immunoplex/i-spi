@@ -1,0 +1,260 @@
+[
+  {
+    "cards": [],
+    "reason": "Settings or model note; the plates of the unit chose different models.",
+    "finding": "mixed-models",
+    "short_message": "Plates of this fit unit selected different models."
+  },
+  {
+    "cards": [],
+    "reason": "Settings note, not a pattern of the data.",
+    "finding": "setting-overridden",
+    "short_message": "A setting is overridden below the study level for this scope."
+  },
+  {
+    "cards": [],
+    "reason": "Settings note; the stored fit does not match the current setting.",
+    "finding": "settings-stale",
+    "short_message": "The stored fit does not match the current response-scale setting; recompute."
+  },
+  {
+    "cards": [],
+    "reason": "Sampler diagnostic.",
+    "finding": "sampler-not-converged",
+    "short_message": "The Bayesian fit reports it did not converge."
+  },
+  {
+    "cards": [],
+    "reason": "Sampler diagnostic.",
+    "finding": "sampler-rhat",
+    "short_message": "Chains disagree (R-hat above the limit)."
+  },
+  {
+    "cards": [],
+    "reason": "Sampler diagnostic.",
+    "finding": "sampler-ess",
+    "short_message": "Effective sample size is below the limit."
+  },
+  {
+    "cards": [],
+    "reason": "Sampler diagnostic.",
+    "finding": "sampler-divergences",
+    "short_message": "Divergent transitions: the sampler struggled with the posterior."
+  },
+  {
+    "cards": [],
+    "reason": "Sampler diagnostic.",
+    "finding": "sampler-treedepth",
+    "short_message": "The sampler hit the maximum tree depth."
+  },
+  {
+    "cards": [],
+    "reason": "Sampler diagnostic.",
+    "finding": "sampler-ebfmi",
+    "short_message": "Low E-BFMI: energy transitions are poorly explored."
+  },
+  {
+    "cards": [],
+    "reason": "Optimizer diagnostic.",
+    "finding": "freq-not-converged",
+    "short_message": "The frequentist optimizer did not converge."
+  },
+  {
+    "cards": [],
+    "reason": "Optimizer diagnostic.",
+    "finding": "freq-hessian",
+    "short_message": "Near-singular covariance matrix; standard errors are unreliable."
+  },
+  {
+    "cards": [],
+    "reason": "Missing diagnostics table (older run), not a pattern.",
+    "finding": "no-sampler-diagnostics",
+    "short_message": "No sampler or optimizer diagnostics are stored for this unit."
+  },
+  {
+    "cards": [],
+    "reason": "A quantification-gate failure can have many causes; the cards that explain a cause (P6, L10) have their own detectors.",
+    "finding": "eligibility",
+    "short_message": "Some plates fail the quantification gates for the selected model."
+  },
+  {
+    "cards": [],
+    "reason": "Model-selection note.",
+    "finding": "fallback",
+    "short_message": "No model passed on all plates; the best available model was used as a fallback."
+  },
+  {
+    "cards": [
+      "L8"
+    ],
+    "reason": null,
+    "finding": "heterogeneity-outlier",
+    "short_message": "One or more plates differ sharply from the rest on a curve parameter."
+  },
+  {
+    "cards": [],
+    "reason": "Upper-asymptote spread between plates (run or lot differences), no card describes it.",
+    "finding": "heterogeneity-signal-level",
+    "short_message": "The upper asymptote differs a lot between plates."
+  },
+  {
+    "cards": [],
+    "reason": "Inflection spread between plates, no card describes it.",
+    "finding": "heterogeneity-inflection",
+    "short_message": "The inflection point shifts a lot between plates."
+  },
+  {
+    "cards": [],
+    "reason": "Poorly determined parameters have many causes; see the cards of the plate if any fire.",
+    "finding": "weak-plate",
+    "short_message": "Some plates have poorly determined parameters."
+  },
+  {
+    "cards": [],
+    "reason": "Hierarchy summary, no card.",
+    "finding": "population-wide",
+    "short_message": "Between-plate spread of the upper asymptote is large relative to its mean."
+  },
+  {
+    "cards": [],
+    "reason": "Noise-model note.",
+    "finding": "noise-heavy-tails",
+    "short_message": "The noise model is absorbing misfit as outliers (Student-t df low)."
+  },
+  {
+    "cards": [],
+    "reason": "Settings note (absorbance fitted on the raw scale).",
+    "finding": "scale-vs-assay",
+    "short_message": "Absorbance data fitted on the raw scale; confirm that this is intended."
+  },
+  {
+    "cards": [],
+    "reason": "Settings note (constant noise on absorbance).",
+    "finding": "noise-model-absorbance",
+    "short_message": "Absorbance data fitted with constant noise; add_prop is the better model."
+  },
+  {
+    "cards": [
+      "L6"
+    ],
+    "reason": null,
+    "finding": "response-offset",
+    "short_message": "Some responses were zero or below, so a small offset was added before the log transform."
+  },
+  {
+    "cards": [],
+    "reason": "Noise-model note.",
+    "finding": "noise-floor-applied",
+    "short_message": "The additive noise floor from the blank wells was used."
+  },
+  {
+    "cards": [
+      "L6"
+    ],
+    "reason": null,
+    "finding": "nonpositive-floored",
+    "short_message": "Some standards are zero or below and were floored before the log transform."
+  },
+  {
+    "cards": [
+      "L4"
+    ],
+    "reason": null,
+    "finding": "blank-spread",
+    "short_message": "Blank wells scatter by a sizeable fraction of the lowest standard."
+  },
+  {
+    "cards": [],
+    "reason": "Older worker version note.",
+    "finding": "bayes-blank-likelihood",
+    "short_message": "This Bayesian fit predates the removal of blanks from the likelihood; recompute."
+  },
+  {
+    "cards": [
+      "P5",
+      "P6"
+    ],
+    "reason": null,
+    "finding": "hook-masked",
+    "short_message": "Hooked standard levels past the peak were masked automatically."
+  },
+  {
+    "cards": [
+      "P6"
+    ],
+    "reason": null,
+    "finding": "hook-unresolved",
+    "short_message": "A hook remains after automatic masking; the top of the curve and the ULOQ may be too low."
+  },
+  {
+    "cards": [
+      "L2",
+      "L3",
+      "L4"
+    ],
+    "reason": null,
+    "finding": "low-end-spike",
+    "short_message": "Dilute-end standard wells sit far from the same dilution on other plates."
+  },
+  {
+    "cards": [
+      "L2",
+      "L3"
+    ],
+    "reason": null,
+    "finding": "low-end-not-assessed",
+    "short_message": "Some curves could not be checked for dilute-end outliers (too few plates or levels)."
+  },
+  {
+    "cards": [
+      "P5",
+      "P6"
+    ],
+    "reason": null,
+    "finding": "hook-corrector-used",
+    "short_message": "Curves show a hook and the legacy prozone correction was used; mask the hook instead."
+  },
+  {
+    "cards": [
+      "P4",
+      "L10"
+    ],
+    "reason": null,
+    "finding": "weak-standard",
+    "short_message": "The standard is weak against the samples of its plate."
+  },
+  {
+    "cards": [
+      "P1",
+      "P2",
+      "P3"
+    ],
+    "reason": null,
+    "finding": "samples-above-standard",
+    "short_message": "Many samples read above the top standard."
+  },
+  {
+    "cards": [],
+    "reason": "Model-comparison diagnostic.",
+    "finding": "loo-pareto-k",
+    "short_message": "Some observations have high Pareto-k; LOO comparison is unreliable for them."
+  },
+  {
+    "cards": [],
+    "reason": "Size note on a pooled fit.",
+    "finding": "pooled-size",
+    "short_message": "Many plates are pooled in one fit; one discordant plate affects all of them."
+  },
+  {
+    "cards": [],
+    "reason": "Experiment-level settings note.",
+    "finding": "scale-mixed",
+    "short_message": "Fits in this experiment use different response scales and are not comparable."
+  },
+  {
+    "cards": [],
+    "reason": "Experiment-level comparison of the two engines.",
+    "finding": "bayes-fails-freq-passes",
+    "short_message": "Curves fail in the Bayesian fit but fit cleanly with the frequentist engine."
+  }
+]

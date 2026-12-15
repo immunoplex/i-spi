@@ -88,8 +88,8 @@ FD_WEAK_STANDARD_TEXT <- paste(
 
 # Short message of a finding: the map's (at most 120 characters), else the first
 # sentence of its own message.
-.fd_short_msg <- function(ids, msgs = rep("", length(ids))) {
-  m <- .fd_card_map()
+.fd_short_msg <- function(ids, msgs = rep("", length(ids)), map = NULL) {
+  m <- map
   vapply(seq_along(ids), function(j) {
     k <- if (is.null(m)) NA_integer_ else match(ids[j], m$finding)
     if (!is.na(k)) m$short_message[k] else .fd_first_sentence(msgs[j], 120L)
@@ -156,11 +156,11 @@ FD_WEAK_STANDARD_TEXT <- paste(
   b <- rep$patterns$brief[[p]]
   if (!is.null(b) && nzchar(.fd_or(b$in_brief, ""))) return(.fd_first_sentence_n(b$in_brief, 2L, 240L))
   if (!is.null(b) && nzchar(b$first)) return(.fd_first_sentence(b$first, 200L))
-  m <- .fd_card_map(); f <- rep$findings
+  m <- rep$finding_map; f <- rep$findings
   if (!is.null(m) && .fd_has(f, "finding")) {
     hit <- m$finding[vapply(m$cards, function(cc) p %in% cc, logical(1))]
     hit <- intersect(f$finding, hit)
-    if (length(hit)) return(.fd_short_msg(hit[1]))
+    if (length(hit)) return(.fd_short_msg(hit[1], map = m))
   }
   if (!is.null(b)) .fd_first_sentence(b$summary, 200L) else ""
 }
@@ -208,7 +208,7 @@ fit_diag_notice <- function(rep, job_id = NULL) {
   f <- if (.fd_has(f, c("finding", "severity"))) f[f$severity %in% c("warn", "error"), , drop = FALSE] else NULL
   if (!is.null(f) && nrow(f)) {
     f <- f[order(-.fd_sev_rank(f$severity)), , drop = FALSE]
-    f$short <- .fd_short_msg(f$finding, f$message)
+    f$short <- .fd_short_msg(f$finding, f$message, rep$finding_map)
   }
   if (nzchar(att)) {
     # warnings that no fired pattern covers
@@ -229,7 +229,7 @@ fit_diag_notice <- function(rep, job_id = NULL) {
     top <- top[order(-.fd_sev_rank(top$severity)), , drop = FALSE]
     lab <- sprintf("%s plate(s), %s%s", i$n_plates, i$method,
                    if (!is.na(.fd_or(i$antigen, NA))) sprintf(", %s", i$antigen) else "")
-    sprintf("%s: %s", lab, paste(unique(.fd_short_msg(top$finding, top$message))[1], collapse = " "))
+    sprintf("%s: %s", lab, paste(unique(.fd_short_msg(top$finding, top$message, rep$finding_map))[1], collapse = " "))
   }))
   ex <- if (!is.null(f) && nrow(f)) f[f$unit == "(experiment)", , drop = FALSE] else NULL
   if (!is.null(ex) && nrow(ex)) lines <- c(lines, paste("Experiment:", ex$short[1]))
@@ -315,7 +315,7 @@ fit_diag_notice <- function(rep, job_id = NULL) {
   g <- f[!duplicated(paste(f$finding, f$severity)), , drop = FALSE]
   cnt <- vapply(seq_len(nrow(g)), function(i) sum(f$finding == g$finding[i] & f$severity == g$severity[i]), numeric(1))
   c("### Other warnings and errors (not part of a fired pattern)", "",
-    sprintf("- %s: `%s` x %d - %s%s", g$severity, g$finding, cnt, .fd_short_msg(g$finding, g$message),
+    sprintf("- %s: `%s` x %d - %s%s", g$severity, g$finding, cnt, .fd_short_msg(g$finding, g$message, rep$finding_map),
             ifelse(nzchar(.fd_or(g$card, "")), paste0(" (card ", g$card, ")"), "")), "")
 }
 
@@ -467,7 +467,7 @@ FD_LLM_PREAMBLE <- c(
 # One self-contained Markdown string: preamble, layer 1, layer 2, the FULL text of every
 # card that fired (once each; none when `cards` is NULL), the evidence tables
 # (evidence_json expanded, reasons, data missing), settings and versions, and layer 3.
-fit_diag_report_llm <- function(rep, cards = pattern_cards()) {
+fit_diag_report_llm <- function(rep, cards = rep$cards) {
   cards <- tryCatch(cards, error = function(e) NULL)
   L <- .fd_header(rep)
   if (!length(rep$units)) return(paste(c(L, FD_LLM_PREAMBLE, "## Result", "", "No fitted curves were found for this experiment."), collapse = "\n"))

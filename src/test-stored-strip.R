@@ -104,3 +104,20 @@ test_that("the module reads the curve's rows only when the strip is on, and show
     expect_null(output$strip$html)
   })
 })
+
+test_that("the card text is read from the stored library of the run's rule version", {
+  asked <- character(0)
+  lib <- list(L4 = list(id = "L4", title = "Blank spread from the library", end = "lower", summary = "s", first_checks = list("c1", "c2"),
+                        signature = "sig", rows = list(in_brief = "brief", mechanisms = list(), distinguish = list(), ispi_shows = "x", response = list()),
+                        detector = list(assess = "auto"), references = list()))
+  testServer(cardStripStoredServer, args = list(pool = NULL,
+      scope = reactive(list(study = "s", experiment = "e", project_id = 1L)),
+      curve_id = reactive("7"), method = reactive("frequentist"), enabled = function() TRUE,
+      read_status = function(...) sd_ok, read_keys = function(...) keys,
+      read_rows = function(...) mk_rows(mk_pat(7, "frequentist", list(L4 = list(level = "detected", evidence_json = '{"n":1}')))),
+      read_cards = function(pool, rv) { asked <<- c(asked, rv); lib }, help_id = NULL), {
+    session$flushReact()
+    expect_match(paste(output$strip$html), "Blank spread from the library")
+  })
+  expect_true(length(asked) >= 1L && all(asked == "cards-1.1"))
+})

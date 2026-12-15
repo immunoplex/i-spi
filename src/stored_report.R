@@ -179,5 +179,8 @@ sr_build <- function(pool, scope) {
   if (is.null(sd$runs$current)) stop(paste0(sd$text$headline, ". ", sd$text$detail), call. = FALSE)
   rows <- sd_fetch_rows(pool, sd$runs$current$run_id)
   cards <- sd_fetch_cards(pool, sd$runs$current$rule_version)$card
-  sr_rep(sd, rows, cards, scope = list(project_id = scope$project_id, study = scope$study, experiment = scope$experiment))
+  rep <- sr_rep(sd, rows, cards, scope = list(project_id = scope$project_id, study = scope$study, experiment = scope$experiment))
+  lib <- sc_library(pool, sd$runs$current$rule_version)
+  rep$cards <- lib$cards; rep$finding_map <- lib$map
+  rep
 }
