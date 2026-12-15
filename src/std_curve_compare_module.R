@@ -210,7 +210,8 @@ stdCurveCompareServer <- function(id, pool, scope = NULL,
 
     # "Diagnostics overview" mode (diagnostics_overview.R): a click on a cell opens
     # that plate in the "All plates" view (the shared selection seeds its pickers).
-    diagOverviewServer("overview", pool = pool, scope = scope_val,
+    ov_server <- if (exists("diagOverviewStoredServer", mode = "function")) diagOverviewStoredServer else diagOverviewServer
+    ov_server("overview", pool = pool, scope = scope_val,
       source_map = function() .cmp_source_map(pool),
       on_select = function(curve_id, method) {
         selected_curve(list(curve_id = curve_id, method = method))

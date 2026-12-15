@@ -479,7 +479,11 @@ stdCurveViewServer <- function(id, pool, scope = NULL,
 
     # Pattern cards for the plate fit on screen (card_strip.R): evaluated on demand,
     # once per experiment and fit state, never part of the plot.
-    if (exists("cardStripServer", mode = "function"))
+    # From the stored check when stored_strip.R is loaded (the card_strip.R engine path is the fallback).
+    if (exists("cardStripStoredServer", mode = "function"))
+      cardStripStoredServer("cards", pool = pool, scope = cur, curve_id = curve_id, method = method,
+                            enabled = function() isTRUE(input$show_cards), calib_dirty = calib_dirty)
+    else if (exists("cardStripServer", mode = "function"))
       cardStripServer("cards", pool = pool, scope = cur, curve_id = curve_id, method = method,
                       enabled = function() isTRUE(input$show_cards), calib_dirty = calib_dirty)
 
