@@ -17,6 +17,7 @@ fitDiagnosticsUI <- function(id) {
       " Gathers the sampler statistics, population parameters, per-plate curve parameters, ",
       "quantification gates and LOO results for the selected experiment, assesses them, ",
       "and suggests what to do. The download is written so it can be pasted straight into an LLM."),
+    if (exists("storedStatusUI", mode = "function")) storedStatusUI(ns("stored")),
     shiny::actionButton(ns("build"), "Build diagnostics report", icon = shiny::icon("stethoscope"),
                         class = "btn-primary"),
     shiny::uiOutput(ns("verdict")),
@@ -30,9 +31,13 @@ fitDiagnosticsUI <- function(id) {
 #' @param fetch  function(pool, project, study, experiment) -> list of frames
 #'               (injectable for tests)
 fitDiagnosticsServer <- function(id, scope, pool, reload_trigger = NULL,
-                                 fetch = fit_diag_fetch) {
+                                 fetch = fit_diag_fetch, api = NULL) {
   shiny::moduleServer(id, function(input, output, session) {
     ns <- session$ns
+
+    # The stored status line and Recompute (stored_status_module.R); needs the compute client.
+    if (exists("storedStatusServer", mode = "function"))
+      storedStatusServer("stored", scope = scope, pool = pool, api = api, reload_trigger = reload_trigger)
 
     rpt <- shiny::reactiveVal(NULL)
     # A new experiment or a reload makes the previous report stale: clear it.

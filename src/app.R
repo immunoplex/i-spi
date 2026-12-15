@@ -1240,6 +1240,8 @@ server <- function(input, output, session) {
       source("fit_diagnostics_findings.R", local = TRUE)  # the findings engine: fetch, findings, thresholds (needed by the report)
       source("fit_diagnostics_report.R", local = TRUE)  # Data > Results > Fit diagnostics (report + assessment): the text builders
       source("pattern_engine.R", local = TRUE)         # ... its pattern cards (P1-P9, L1-L10): detectors, finding map
+      source("stored_diagnostics.R", local = TRUE)     # the stored check: read the calib_diag_* rows, staleness, status words (needs calib_data_access.R, compute_queue_view.R)
+      source("stored_status_module.R", local = TRUE)   # ... its status line and Recompute button on the Fit diagnostics tab
       source("fit_diagnostics_module.R", local = TRUE)
       source("diagnostics_overview.R", local = TRUE)   # Compare fits: Diagnostics overview mode (pure functions + small module)
       source("card_strip.R", local = TRUE)             # Explore fits: pattern card strip under the plot (pure functions + small module; needs the two files above)

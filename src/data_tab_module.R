@@ -750,7 +750,8 @@ dataTabServer <- function(input, output, session, conn, scope, reload_trigger,
                    reload_trigger = reload_trigger, refresh_experiments = refresh_exps)
 
   # ---- Results > Fit diagnostics: assessed report of the stored fit statistics
-  fitDiagnosticsServer("fitdiag", scope = scope, pool = db_pool, reload_trigger = reload_trigger)
+  fitDiagnosticsServer("fitdiag", scope = scope, pool = db_pool, reload_trigger = reload_trigger,
+                       api = get0("compute_api", inherits = TRUE))
 
   # ---- Subtract Wavelengths tab: present only while the selected experiment has
   # 2+ wavelengths, placed just before Replicates (subtract first, then aggregate).

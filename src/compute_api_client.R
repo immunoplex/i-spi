@@ -26,7 +26,7 @@
 
 stopifnot(requireNamespace("httr2", quietly = TRUE))
 
-VALID_SCRIPTS <- c("bayesian", "frequentist", "weights_bayesian", "weights_frequentist")
+VALID_SCRIPTS <- c("bayesian", "frequentist", "weights_bayesian", "weights_frequentist", "patterns")
 
 #' Construct an i-spi-compute API client.
 #' @param label optional cluster label this client points at (e.g. "default",
@@ -110,7 +110,9 @@ compute_api_client <- function(
     #' @param curve_ids integer vector of curves to fit.
     #' @param multiplate_group_ids uuid vector, parallel to curve_ids (optional;
     #'   the fit-delivery views also carry it, so the worker can group without it).
-    #' @param script_type one of bayesian|frequentist|weights_bayesian|weights_frequentist.
+    #' @param script_type one of bayesian|frequentist|weights_bayesian|weights_frequentist|patterns.
+    #'   `patterns` checks the stored fits of the whole experiment of those curves (low-priority
+    #'   queue); params: force (TRUE rechecks even if nothing changed) and trigger (recompute etc.).
     #'   The weights_* pair computes curveRweights precision weights from
     #'   already-persisted calib_samples for that method, instead of fitting
     #'   calibration curves -- a fully separate job, never affecting a
