@@ -1222,6 +1222,7 @@ server <- function(input, output, session) {
       # source("std_curve_module.R",   local = TRUE)
       source("posterior_display.R", local = TRUE)      # Explore fits: prior-based (posterior) layers + rail (pure functions)
       source("std_curve_view_module.R", local = TRUE)
+      source("stored_postfit.R", local = TRUE)         # the notice after a fit job, waited for and read from the stored check
       source("std_curve_calc_module.R", local = TRUE)
       source("precision_weight_panel.R", local = TRUE)      # Summary-tab figure (ported from std-curver)
       source("weights_data_check.R", local = TRUE)          # Precision Weights: "Check the data" step (additive model)
