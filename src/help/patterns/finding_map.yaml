@@ -1,8 +1,7 @@
-# Map of every finding id of src/fit_diagnostics_findings.R (created in .fd_unit and
-# fit_diag_build) to the pattern cards it belongs to, with a one-line short message
+# Map of every finding id the worker's pattern library (curveRpatterns) can store to the pattern cards it belongs to, with a one-line short message
 # (at most 120 characters) for the shorter report. A finding with no card has an empty
 # `cards` list and a `reason`. `note` explains a looser link. Not a pattern card: the
-# help loader does not read this folder. Test: src/test-pattern-engine.R.
+# help loader does not read this folder. Test: src/test-pattern-cards.R.
 version: 1
 findings:
   - id: mixed-models

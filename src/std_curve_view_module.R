@@ -483,9 +483,6 @@ stdCurveViewServer <- function(id, pool, scope = NULL,
     if (exists("cardStripStoredServer", mode = "function"))
       cardStripStoredServer("cards", pool = pool, scope = cur, curve_id = curve_id, method = method,
                             enabled = function() isTRUE(input$show_cards), calib_dirty = calib_dirty)
-    else if (exists("cardStripServer", mode = "function"))
-      cardStripServer("cards", pool = pool, scope = cur, curve_id = curve_id, method = method,
-                      enabled = function() isTRUE(input$show_cards), calib_dirty = calib_dirty)
 
     output$method_ui <- shiny::renderUI({
       cid <- curve_id()

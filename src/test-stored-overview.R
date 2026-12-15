@@ -7,11 +7,11 @@
 .so_find <- function(f) { cand <- c(f, file.path("src", f), file.path("../../", f), file.path("../../../src", f))
   h <- cand[file.exists(cand)][1]; if (is.na(h)) stop("cannot find ", f); h }
 library(testthat); library(shiny)
-for (f in c("compute_queue_view.R", "stored_diagnostics.R", "diagnostics_overview.R", "fit_diagnostics_findings.R",
-            "fit_diagnostics_report.R", "pattern_engine.R", "card_strip.R", "stored_strip.R", "stored_overview.R")) {
+for (f in c("compute_queue_view.R", "stored_diagnostics.R", "diagnostics_overview.R", "fit_diag_display.R",
+            "fit_diagnostics_report.R", "card_strip.R", "stored_strip.R", "stored_overview.R")) {
   chk <- c(compute_queue_view.R = "queue_position", stored_diagnostics.R = "sd_status", diagnostics_overview.R = "ov_long",
-           fit_diagnostics_findings.R = "FD_PATTERN_KEYS", fit_diagnostics_report.R = ".fd_key_evidence",
-           pattern_engine.R = "PATTERN_IDS", card_strip.R = "cs_strip", stored_strip.R = "ss_view",
+           fit_diag_display.R = "FD_PATTERN_KEYS", fit_diagnostics_report.R = ".fd_key_evidence",
+           card_strip.R = "cs_strip", stored_strip.R = "ss_view",
            stored_overview.R = "ov_long_stored")[[f]]
   if (!exists(chk)) source(.so_find(f))
 }

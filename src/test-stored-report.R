@@ -8,11 +8,11 @@
 .sr_find <- function(f) { cand <- c(f, file.path("src", f), file.path("../../", f), file.path("../../../src", f))
   h <- cand[file.exists(cand)][1]; if (is.na(h)) stop("cannot find ", f); h }
 library(testthat); library(shiny)
-for (f in c("compute_queue_view.R", "stored_diagnostics.R", "diagnostics_overview.R", "fit_diagnostics_findings.R",
-            "fit_diagnostics_report.R", "pattern_engine.R", "fit_diagnostics_module.R", "stored_report.R")) {
+for (f in c("compute_queue_view.R", "stored_diagnostics.R", "diagnostics_overview.R", "fit_diag_display.R",
+            "fit_diagnostics_report.R", "fit_diagnostics_module.R", "stored_report.R")) {
   chk <- c(compute_queue_view.R = "queue_position", stored_diagnostics.R = "sd_status", diagnostics_overview.R = "ov_long",
-           fit_diagnostics_findings.R = "FD_PATTERN_KEYS", fit_diagnostics_report.R = ".fd_key_evidence",
-           pattern_engine.R = "PATTERN_IDS", fit_diagnostics_module.R = "fitDiagnosticsServer", stored_report.R = "sr_rep")[[f]]
+           fit_diag_display.R = "FD_PATTERN_KEYS", fit_diagnostics_report.R = ".fd_key_evidence",
+           fit_diagnostics_module.R = "fitDiagnosticsServer", stored_report.R = "sr_rep")[[f]]
   if (!exists(chk)) { if (f == "fit_diagnostics_module.R" && !exists("help_icon")) help_icon <- function(...) NULL; source(.sr_find(f)) }
 }
 J <- function(x) as.character(jsonlite::toJSON(x, auto_unbox = TRUE, null = "null", na = "null", digits = NA, dataframe = "rows"))
@@ -128,8 +128,57 @@ test_that("sr_build stops with the stored status in words when there is no curre
 test_that("the module builds the report from the injected stored builder when Build is pressed", {
   got <- 0L
   testServer(fitDiagnosticsServer, args = list(scope = reactive(list(project_id = 1, study = "S", experiment = "E")), pool = NULL,
-      build_report = function(pool, s) { got <<- got + 1L; rep }, fetch = function(...) stop("live fetch must not run")), {
+      build_report = function(pool, s) { got <<- got + 1L; rep }), {
     session$setInputs(build = 1)
     expect_equal(got, 1L); expect_false(is.null(session$returned$report()))
   })
+})
+
+# ---- the report text, JSON and LLM export on the rebuilt report ----------------------------
+sec <- function(txt, from, to = NULL) {
+  L <- strsplit(txt, "\n", fixed = TRUE)[[1]]
+  a <- grep(from, L, fixed = TRUE)[1]
+  b <- if (is.null(to)) length(L) + 1L else grep(to, L, fixed = TRUE)[1]
+  L[a:(b - 1L)]
+}
+
+test_that("layer 1 is at most 12 lines and states units, severities, pattern counts and versions", {
+  txt <- fit_diag_report_text(rep)
+  l1 <- sec(txt, "## Layer 1.", "## Layer 2.")
+  expect_lte(length(l1), 12L)
+  j <- paste(l1, collapse = "\n")
+  expect_match(j, "Units assessed: 2")
+  expect_match(j, "Findings: \\d+ error, \\d+ warn, \\d+ info")
+  expect_match(j, "pattern rules cards-1.1")
+  expect_true(all(nchar(l1) < 260))
+})
+
+test_that("layer 2 lists the patterns that fired, each with its level and card id", {
+  l2 <- sec(fit_diag_report_text(rep), "## Layer 2.", "## Layer 3.")
+  tab <- l2[grepl("^\\| (P|L)[0-9]+ ", l2)]
+  expect_true(any(grepl("^\\| L4 ", tab)))
+  expect_false(any(grepl("^\\| P2 ", tab)))                       # not detected: not listed
+  expect_true(all(grepl("\\| (detected|indicated) \\|", tab)))
+})
+
+test_that("the JSON keeps the report keys and adds patterns, rule versions and card ids", {
+  j <- jsonlite::fromJSON(as.character(fit_diag_report_json(rep)))
+  for (k in c("scope", "generated", "severity", "findings", "strategy", "weak_standard", "units", "patterns", "pattern_summary",
+              "rule_versions", "card_ids"))
+    expect_true(k %in% names(j), info = k)
+  expect_identical(j$rule_versions$pattern_rules, "cards-1.1")
+  expect_identical(j$rule_versions$report, FD_REPORT_VERSION)
+  expect_true("card" %in% names(j$findings))
+})
+
+test_that("the LLM export has the card text of each fired pattern and not of the others", {
+  cards <- pattern_cards()
+  llm <- fit_diag_report_llm(rep, cards = cards)
+  expect_length(llm, 1L)
+  cnt <- function(s) sum(gregexpr(s, llm, fixed = TRUE)[[1]] > 0)
+  expect_equal(cnt(cards$L4$signature), 1L)
+  expect_equal(cnt(cards$P1$signature), 0L)
+  noc <- fit_diag_report_llm(rep, cards = NULL)
+  expect_equal(sum(gregexpr(cards$L4$signature, noc, fixed = TRUE)[[1]] > 0), 0L)
+  expect_match(noc, "full cards were not included")
 })
