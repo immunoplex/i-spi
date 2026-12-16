@@ -5,7 +5,10 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
-## Unreleased
+## v1.13.2 — Readable "not assessed" cells
+
+The pattern strip and the Diagnostics overview draw "not assessed" in light purple instead of diagonal grey stripes.
+No other change; needs no new compute or database release.
 
 - **Diagnostics overview**: a not-assessed cell is light purple instead of diagonal grey stripes; the legend says "Light purple".
 - **Pattern strip**: a "not assessed" row now has a light purple background instead of diagonal grey stripes, so its text is readable.
