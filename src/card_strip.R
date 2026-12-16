@@ -234,7 +234,7 @@ cs_style <- function() htmltools::tags$style(htmltools::HTML("
 .cs-lab{display:inline-block;padding:0 6px;margin:0 3px 0 0;border-radius:3px;font-size:11px;background:#eee;border:1px solid #ccc}
 .cs-lab-shown{background:#d9ead3}.cs-lab-supported{background:#d9e6f2}.cs-lab-hypothesis{background:#fff2cc}.cs-lab-convention{background:#e6e0f0}
 .cs-mech{margin:2px 0 4px;padding-left:18px}
-.cs-na{margin:4px 0;padding:3px 8px;background:repeating-linear-gradient(45deg,#bdbdbd,#bdbdbd 3px,#ececec 3px,#ececec 6px);border-radius:3px}
+.cs-na{margin:4px 0;padding:3px 8px;background:#efe9f8;border-left:3px solid #b9a5dc;border-radius:3px}
 .cs-na-line{cursor:pointer;font-weight:600}.cs-nd{margin:3px 0;color:#555}.cs-nd summary{cursor:pointer}
 .cs-note{padding:3px 8px;background:#f5f5f5;border-radius:3px}
 .cs-full-card .cs-lab{margin-left:2px}
