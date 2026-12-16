@@ -5,6 +5,10 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
+## Unreleased
+
+- **Pattern strip**: a "not assessed" row now has a light purple background instead of diagonal grey stripes, so its text is readable.
+
 ## v1.13.1 — The pattern cards are always available
 
 The pattern-cards gate (`ISPI_ENABLE_PATTERN_CARDS`, `options(ispi.enable_pattern_cards)`) is removed. It dated from the
