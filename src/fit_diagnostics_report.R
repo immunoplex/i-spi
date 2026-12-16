@@ -36,14 +36,6 @@
 }
 
 # ---- build ------------------------------------------------------------------
-# The pattern cards are switched off by default in the app (they are slow and wait in the shared
-# R process); `patterns = FALSE` skips the pattern engine and says so in the report.
-pattern_cards_enabled <- function() {
-  opt <- getOption("ispi.enable_pattern_cards")
-  if (!is.null(opt)) return(isTRUE(opt))
-  tolower(trimws(Sys.getenv("ISPI_ENABLE_PATTERN_CARDS", ""))) %in% c("true", "1", "yes")
-}
-
 # References of the Weak standard help note, as Markdown lines (empty when the
 # help registry is not loaded, e.g. in unit tests that source this file alone).
 .fd_weak_refs <- function() {
