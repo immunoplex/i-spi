@@ -5,6 +5,14 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
+## v1.13.1 — The pattern cards are always available
+
+The pattern-cards gate (`ISPI_ENABLE_PATTERN_CARDS`, `options(ispi.enable_pattern_cards)`) is removed. It dated from the
+live engine, which was slow and blocked the shared R process; since 1.13.0 the cards are read from the stored rows, so
+nothing needs hiding. Explore Fits shows the pattern strip under the plot (the "Show pattern cards for this curve" box is
+now ticked by default), and the "Diagnostics overview (all plates)" comparison mode is always listed. The variable and the
+option are ignored.
+
 ## v1.13.0 — The app reads the stored fit diagnostics only; it calculates none
 
 The fit diagnostics and pattern results are calculated by the compute service (`curveRpatterns`, worker image 1.11.0,
@@ -19,8 +27,8 @@ Recompute. Each curve carries only its own verdict; the result for a whole fit g
   (`src/stored_*.R`); the report is rebuilt from them and matched against the old live report on a real experiment.
 - **No live engine**: `pattern_engine.R`, `fit_diagnostics_findings.R`, the live servers and their tests are deleted; the pure
   display helpers are in `src/fit_diag_display.R`.
-- **Card text, finding map and the pattern Help notes** come from the stored card library (details below). The pattern cards
-  stay hidden by default (`ispi.enable_pattern_cards`), as in 1.12.3.
+- **Card text, finding map and the pattern Help notes** come from the stored card library (details below). (The pattern cards
+  were still hidden by a gate in 1.13.0; 1.13.1 removed it.)
 
 ### The pattern Help notes are read from the stored library when opened
 
