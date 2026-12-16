@@ -11,7 +11,7 @@
 #
 # Needs fit_diag_display.R (PATTERN_IDS).
 # Levels: detected, indicated, not_detected, not_assessed. not_assessed is drawn
-# hatched and is never presented as "fine".
+# light purple with a question mark and is never presented as "fine".
 # =============================================================================
 
 OV_LEVELS <- c("detected", "indicated", "not_detected", "not_assessed")
@@ -166,7 +166,7 @@ ov_source_counts <- function(long) {
 
 # Side-by-side summary: one block per source (its plates and the patterns it fired),
 # then a table of counts, row per source, column per pattern (detected + indicated of
-# plates; hatched where nothing could be assessed). NULL for fewer than two sources.
+# plates; light purple where nothing could be assessed). NULL for fewer than two sources.
 ov_source_summary <- function(long, cols) {
   cn <- ov_source_counts(long)
   if (is.null(cn) || length(unique(cn$source)) < 2L || is.null(cols) || !nrow(cols)) return(NULL)
@@ -232,7 +232,7 @@ ov_style <- function() shiny::tags$style(shiny::HTML("
 .ov-detected{background:#b2182b;color:#fff}
 .ov-indicated{background:#f4a582}
 .ov-not-detected{background:#d6e6d8}
-.ov-not-assessed{background:repeating-linear-gradient(45deg,#bdbdbd,#bdbdbd 3px,#ececec 3px,#ececec 6px);color:#444}
+.ov-not-assessed{background:#efe9f8;color:#444}
 .ov-legend{margin:6px 0}.ov-key{margin-right:14px;white-space:nowrap}
 .ov-swatch{display:inline-block;width:14px;height:14px;vertical-align:middle;margin-right:4px;border:1px solid #999}
 .ov-blocks{display:flex;flex-wrap:wrap;gap:12px;margin:6px 0}
@@ -250,7 +250,7 @@ diagOverviewUI <- function(id) {
       shiny::strong("Upper end, lower end and curve quality for every plate fit."),
       help_icon("data.results.diagnostics_overview", function(x) x),
       " Each row is a plate fit and each column a named pattern (P1 to P9 at the upper end of the curve, ",
-      "L2 to L10 at the lower end) or a check of the fit itself. Hatched grey means the check could not be run."),
+      "L2 to L10 at the lower end) or a check of the fit itself. Light purple means the check could not be run."),
     shiny::fluidRow(
       shiny::column(3, shiny::actionButton(ns("build"), "Build overview", icon = shiny::icon("table-cells"),
                                            class = "btn-primary")),
