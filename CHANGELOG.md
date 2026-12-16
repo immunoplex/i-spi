@@ -7,6 +7,7 @@ a `.N` suffix for a second release on the same day); those tags remain as histor
 
 ## Unreleased
 
+- **Diagnostics overview**: a not-assessed cell is light purple instead of diagonal grey stripes; the legend says "Light purple".
 - **Pattern strip**: a "not assessed" row now has a light purple background instead of diagonal grey stripes, so its text is readable.
 
 ## v1.13.1 — The pattern cards are always available

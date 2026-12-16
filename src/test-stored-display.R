@@ -152,7 +152,7 @@ mk_ov <- function(sources = c("s1", "s2")) {
 okv <- list(runs = list(current = list(run_id = 1)), text = list(headline = "Checked", detail = "", severity = "ok"))
 brief1 <- lapply(CARDS, function(cd) list(title = cd$title, in_brief = cd$rows$in_brief))
 
-test_that("not_assessed is shown distinctly (hatched, a question mark) and never as fine", {
+test_that("not_assessed is shown distinctly (light purple, a question mark) and never as fine", {
   long <- ov_long_stored(mk_ov(), KEYS)
   expect_true(any(long$level == "not_assessed"))
   cols_all <- ov_columns(long, brief1, keep_unassessed = TRUE); cols_default <- ov_columns(long, brief1)
@@ -215,7 +215,7 @@ test_that("the help note exists, is registered and names the colours", {
   reg <- load_help_merged(file.path(dirname(.sdp_find("help_utils.R")), HELP_CONTENT_DIRS))
   expect_false(is.null(reg[["data.results.diagnostics_overview"]]))
   txt <- paste(readLines(.sdp_find("help/data/results.diagnostics_overview.md")), collapse = "\n")
-  for (w in c("Not assessed", "LLOQ", "ULOQ", "Hatched grey", "Click")) expect_match(txt, w, fixed = TRUE)
+  for (w in c("Not assessed", "LLOQ", "ULOQ", "Light purple", "Click")) expect_match(txt, w, fixed = TRUE)
 })
 
 test_that("the help note is registered and the module's help id resolves", {

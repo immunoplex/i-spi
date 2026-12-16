@@ -38,11 +38,11 @@ results; the page is cleared when you change experiment or reload the data.
 | Dark red, letter D | Detected: the whole signature of the pattern is present. |
 | Orange, letter I | Indicated: part of the signature is present. |
 | Pale green | Not detected: the check ran and found nothing. |
-| Hatched grey, question mark | Not assessed: the check could not be run because the data it needs are missing (for example the standard wells, the samples, or the LLOQ and ULOQ, the lower and upper limits of quantification). This is **not** a clean result. |
+| Light purple, question mark | Not assessed: the check could not be run because the data it needs are missing (for example the standard wells, the samples, or the LLOQ and ULOQ, the lower and upper limits of quantification). This is **not** a clean result. |
 
 Columns that could not be assessed for any plate are left out of the grid and
 listed under it with the reason; tick **Keep columns that could not be assessed**
-to show them hatched.
+to show them in light purple.
 
 **More than one standard source.** A summary appears above the grid with one block
 per source and a table that counts, for each pattern, the plate fits of each
