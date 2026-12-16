@@ -51,6 +51,13 @@ test_that("an id is read when asked, once per rule version, and only ids of the 
   b <- st_topic_entry(NULL, "patterns.P5", function(pool) "cards-9", rt, rc)
   expect_identical(a, b); expect_equal(reads, 1L); expect_identical(asked, "cards-9")
   expect_null(st_topic_entry(NULL, "glossary.something", function(pool) "cards-9", rt, rc))
+  # a literature note the cards cite is read too; the weak-standard notes are files and are not asked for
+  lit <- st_topic_entry(NULL, "data.results.lit.sanz_2017", function(pool) "cards-9", rt, rc)
+  expect_identical(lit$id, "data.results.lit.sanz_2017"); expect_equal(lit$references, list()); expect_identical(lit$see_also, character(0))
+  expect_null(st_topic_entry(NULL, "data.results.weak_standard.lit.brown_2012", function(pool) "cards-9", rt, rc))
+  expect_null(st_topic_entry(NULL, "data.results.literature", function(pool) "cards-9", rt, rc))
+  rm(list = ls(.st_cache), envir = .st_cache); reads <- 0L; asked <- NULL
+  a <- st_topic_entry(NULL, "patterns.P5", function(pool) "cards-9", rt, rc)
   expect_null(st_topic_entry(NULL, c("patterns.P5", "patterns.P6"), function(pool) "cards-9", rt, rc))
   expect_equal(reads, 1L)
   rm(list = ls(.st_cache), envir = .st_cache)
@@ -72,6 +79,8 @@ test_that("help_entry_for_id asks the reader for a patterns note the registry la
     expect_identical(help_entry_for_id("a.b", reg)$title, "A")            # a registry hit never asks
     expect_null(help_entry_for_id("nonexistent.id", reg))
     expect_identical(seen, "patterns.P5")                                  # an explicit registry is not asked either
+    expect_identical(help_entry_for_id("data.results.lit.sanz_2017")$title, "From the library")   # a cited literature note
+    expect_null(help_entry_for_id("data.results.weak_standard.lit.brown_2012", reg))
     expect_null(help_entry_for_id("data.something.else"))
   })
   withr_opt(function(id) stop("db down"), expect_null(help_entry_for_id("patterns.P5")))

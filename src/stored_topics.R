@@ -1,7 +1,8 @@
 # =============================================================================
-# stored_topics.R  --  the Help notes of the pattern cards (patterns.<id>, patterns.index), read from the
+# stored_topics.R  --  the Help notes of the pattern cards (patterns.<id>, patterns.index) and of the literature
+# notes the cards cite (data.results.lit.<slug>), read from the
 # stored card library (calib_diag_topic) when a note is OPENED. The app keeps no copy of them: help_entry_for_id()
-# asks the reader set in app.R (options(ispi.help_topic_reader)) for an id that begins "patterns." and the file
+# asks the reader set in app.R (options(ispi.help_topic_reader)) for an id that begins "patterns." or "data.results.lit." and the file
 # registry does not hold. Nothing works without the database, so there is no file fallback.
 # The rule version is the latest published one; a note is cached per (rule version, id), because a published
 # library never changes. The note's "see also" links and references come from the stored card (its references).
@@ -38,7 +39,7 @@ st_entry <- function(row, card = NULL) {
 
 # The entry of one help id, or NULL (not a stored topic, or the database could not be read).
 st_topic_entry <- function(pool, help_id, read_rule = NULL, read_topic = st_fetch_topic, read_cards = sc_cards) {
-  if (!is.character(help_id) || length(help_id) != 1L || !grepl("^patterns\\.", help_id)) return(NULL)
+  if (!is.character(help_id) || length(help_id) != 1L || !grepl("^(patterns|data\\.results\\.lit)\\.", help_id)) return(NULL)
   rv <- st_latest_rule_version(pool, read_rule)
   if (is.na(rv)) return(NULL)
   key <- paste(rv, help_id)
