@@ -5,6 +5,10 @@ A release tag builds the image `ghcr.io/immunoplex/i-spi:MAJOR.MINOR.PATCH` (and
 pushes to `main` keep building `:main`. Earlier releases were tagged by date (`vYYYY.MM.DD`, with
 a `.N` suffix for a second release on the same day); those tags remain as history.
 
+## Unreleased
+
+- **Literature links on the pattern cards**: the references of a card that point to a literature note (`data.results.lit.*`, 21 notes in the stored library `cards-1.2`) are now links. They were plain text because the Help reader only asked the database for `patterns.*` ids. Sanz, Breen, Jacobson and the other cited papers open their note from the full card.
+
 ## v1.13.2 — Readable "not assessed" cells
 
 The pattern strip and the Diagnostics overview draw "not assessed" in light purple instead of diagonal grey stripes.

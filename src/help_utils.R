@@ -252,7 +252,7 @@ load_help_merged <- function(dirs) {
 # needs to try both rather than each caller guessing which lookup applies.
 .help_lazy_entry <- function(help_id) {
   f <- getOption("ispi.help_topic_reader")
-  if (!is.function(f) || !is.character(help_id) || length(help_id) != 1L || !grepl("^patterns\\.", help_id)) return(NULL)
+  if (!is.function(f) || !is.character(help_id) || length(help_id) != 1L || !grepl("^(patterns|data\\.results\\.lit)\\.", help_id)) return(NULL)
   tryCatch(f(help_id), error = function(e) NULL)
 }
 
